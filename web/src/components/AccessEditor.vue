@@ -12,7 +12,7 @@ interface Entry {
     level: number;
     name?: string;
 }
-const props = defineProps<{ entries: Entry[]; autosave?: boolean; saveLabel?: string }>();
+const props = defineProps<{ entries: Entry[]; autosave?: boolean; saveLabel?: string; levels?: string[] }>();
 const emit = defineEmits<{ save: [Entry[]]; change: [Entry[]] }>();
 
 const list = ref<Entry[]>([]);
@@ -81,7 +81,7 @@ function save() {
             </select>
             <span v-else />
             <select v-model.number="e.level" class="input" :class="{ blocked: e.level === 0 }" @change="changed">
-                <option v-for="(l, n) in DOC_LEVELS" :key="n" :value="n">{{ l }}</option>
+                <option v-for="(l, n) in levels ?? DOC_LEVELS" :key="n" :value="n">{{ l }}</option>
             </select>
             <button class="x" aria-label="Entfernen" @click="remove(i)">×</button>
         </div>

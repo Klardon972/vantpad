@@ -79,10 +79,10 @@ describe.each([
 
     it('legt Tabellen an und ist wiederholbar', async () => {
         const a = await call('POST', '/api/setup/migrate');
-        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle']);
+        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten']);
         const b = await call('POST', '/api/setup/migrate');
         expect(b.body.applied).toEqual([]);
-        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle']);
+        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten']);
     });
 
     it('erkennt das Framework', async () => {

@@ -1076,7 +1076,7 @@ export function notificationRoutes(app: FastifyInstance, ctx: AppContext) {
         const { access } = await authenticate(ctx, req);
         const pool = ctx.requirePool();
         const key = actorKey(access);
-        const [rows] = await pool.query<Row[]>('SELECT * FROM vp_notifications WHERE identifier = ? ORDER BY created_at DESC LIMIT 50', [key]);
+        const [rows] = await pool.query<Row[]>('SELECT * FROM vp_notifications WHERE identifier = ? ORDER BY created_at DESC, id DESC LIMIT 50', [key]);
         const [cnt] = await pool.query<Row[]>('SELECT COUNT(*) AS n FROM vp_notifications WHERE identifier = ? AND read_at IS NULL', [key]);
         return {
             unread: Number(cnt[0].n),

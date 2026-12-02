@@ -573,6 +573,163 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 6,
+        name: 'kalender_nachrichten',
+        up: [
+            `CREATE TABLE IF NOT EXISTS vp_calendars (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NULL,
+                owner VARCHAR(64) NULL,
+                kind ENUM('normal','birthdays') NOT NULL DEFAULT 'normal',
+                name VARCHAR(80) NOT NULL,
+                description VARCHAR(500) NULL,
+                color VARCHAR(16) NOT NULL DEFAULT '#8b5cf6',
+                public TINYINT(1) NOT NULL DEFAULT 0,
+                closed TINYINT(1) NOT NULL DEFAULT 0,
+                is_default TINYINT(1) NOT NULL DEFAULT 0,
+                created_by VARCHAR(120) NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_faction (faction_id),
+                KEY idx_owner (owner)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_calendar_access (
+                calendar_id INT UNSIGNED NOT NULL,
+                kind ENUM('faction','citizen') NOT NULL,
+                target VARCHAR(64) NOT NULL,
+                min_grade INT NOT NULL DEFAULT 0,
+                level TINYINT NOT NULL,
+                PRIMARY KEY (calendar_id, kind, target),
+                CONSTRAINT fk_ca_cal FOREIGN KEY (calendar_id) REFERENCES vp_calendars(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_calendar_subs (
+                calendar_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                muted TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (calendar_id, identifier),
+                CONSTRAINT fk_cs_cal FOREIGN KEY (calendar_id) REFERENCES vp_calendars(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_calendar_entries (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                calendar_id INT UNSIGNED NOT NULL,
+                title VARCHAR(160) NOT NULL,
+                content TEXT NULL,
+                location VARCHAR(120) NULL,
+                start_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                end_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                all_day TINYINT(1) NOT NULL DEFAULT 0,
+                rsvp_open TINYINT(1) NOT NULL DEFAULT 1,
+                closed TINYINT(1) NOT NULL DEFAULT 0,
+                repeat_every ENUM('day','week','month','year') NULL,
+                repeat_count INT NULL,
+                repeat_until TIMESTAMP NULL,
+                reminder_minutes INT NULL,
+                creator VARCHAR(64) NULL,
+                creator_name VARCHAR(120) NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_cal (calendar_id, start_at),
+                CONSTRAINT fk_ce_cal FOREIGN KEY (calendar_id) REFERENCES vp_calendars(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_calendar_rsvp (
+                entry_id BIGINT UNSIGNED NOT NULL,
+                occurrence VARCHAR(32) NOT NULL DEFAULT '',
+                identifier VARCHAR(64) NOT NULL,
+                name VARCHAR(120) NOT NULL,
+                response ENUM('invited','yes','maybe','no') NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (entry_id, occurrence, identifier),
+                KEY idx_person (identifier),
+                CONSTRAINT fk_cr_entry FOREIGN KEY (entry_id) REFERENCES vp_calendar_entries(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_calendar_reminders_sent (
+                entry_id BIGINT UNSIGNED NOT NULL,
+                occurrence VARCHAR(32) NOT NULL,
+                sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (entry_id, occurrence),
+                CONSTRAINT fk_crs_entry FOREIGN KEY (entry_id) REFERENCES vp_calendar_entries(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mailboxes (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                address VARCHAR(80) NOT NULL,
+                label VARCHAR(120) NOT NULL,
+                kind ENUM('person','faction') NOT NULL,
+                identifier VARCHAR(64) NULL,
+                faction_id INT UNSIGNED NULL,
+                signature TEXT NULL,
+                disabled TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_address (address),
+                UNIQUE KEY uq_person (identifier),
+                UNIQUE KEY uq_faction (faction_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mailbox_access (
+                mailbox_id INT UNSIGNED NOT NULL,
+                kind ENUM('faction','citizen') NOT NULL,
+                target VARCHAR(64) NOT NULL,
+                min_grade INT NOT NULL DEFAULT 0,
+                level TINYINT NOT NULL,
+                PRIMARY KEY (mailbox_id, kind, target),
+                CONSTRAINT fk_ma_box FOREIGN KEY (mailbox_id) REFERENCES vp_mailboxes(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mail_threads (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                subject VARCHAR(200) NOT NULL,
+                creator_mailbox INT UNSIGNED NOT NULL,
+                broadcast TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_message_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_last (last_message_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mail_participants (
+                thread_id BIGINT UNSIGNED NOT NULL,
+                mailbox_id INT UNSIGNED NOT NULL,
+                unread TINYINT(1) NOT NULL DEFAULT 1,
+                important TINYINT(1) NOT NULL DEFAULT 0,
+                archived TINYINT(1) NOT NULL DEFAULT 0,
+                muted TINYINT(1) NOT NULL DEFAULT 0,
+                left_at TIMESTAMP NULL,
+                left_msg BIGINT UNSIGNED NULL,
+                added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (thread_id, mailbox_id),
+                KEY idx_box (mailbox_id, archived),
+                CONSTRAINT fk_mp_thread FOREIGN KEY (thread_id) REFERENCES vp_mail_threads(id) ON DELETE CASCADE,
+                CONSTRAINT fk_mp_box FOREIGN KEY (mailbox_id) REFERENCES vp_mailboxes(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mail_messages (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                thread_id BIGINT UNSIGNED NOT NULL,
+                mailbox_id INT UNSIGNED NOT NULL,
+                author VARCHAR(64) NULL,
+                author_name VARCHAR(120) NULL,
+                content TEXT NOT NULL,
+                attachments JSON NULL,
+                system TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_thread (thread_id, id),
+                FULLTEXT KEY ft_content (content),
+                CONSTRAINT fk_mm_thread FOREIGN KEY (thread_id) REFERENCES vp_mail_threads(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mail_templates (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                mailbox_id INT UNSIGNED NOT NULL,
+                title VARCHAR(100) NOT NULL,
+                content TEXT NOT NULL,
+                KEY idx_box (mailbox_id),
+                CONSTRAINT fk_mt_box FOREIGN KEY (mailbox_id) REFERENCES vp_mailboxes(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_mail_blocks (
+                mailbox_id INT UNSIGNED NOT NULL,
+                blocked_id INT UNSIGNED NOT NULL,
+                PRIMARY KEY (mailbox_id, blocked_id),
+                CONSTRAINT fk_mb_box FOREIGN KEY (mailbox_id) REFERENCES vp_mailboxes(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

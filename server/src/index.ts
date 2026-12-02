@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { configPath } from './config.js';
 import { AppContext } from './context.js';
+import { runCalendarReminders } from './core/calendar.js';
 import { runCitizenWorkflows } from './core/citizenfile.js';
 import { runDocumentWorkflows } from './core/documents.js';
 import { syncWithFramework } from './core/factions.js';
@@ -54,6 +55,7 @@ async function main() {
             await runDocumentWorkflows(ctx.pool);
             await runCitizenWorkflows(ctx.pool);
             await ctx.timeclock.watchdog();
+            await runCalendarReminders(ctx);
         } catch (e) {
             console.error('[VantPad] Dokument-Abläufe fehlgeschlagen:', (e as Error).message);
         }

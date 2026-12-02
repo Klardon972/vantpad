@@ -91,6 +91,7 @@ export const PERMISSIONS: PermissionInfo[] = [
 
     { id: 'mail.use', module: 'mail', label: 'Nachrichten nutzen', level: 0 },
     { id: 'mail.faction_broadcast', module: 'mail', label: 'Rundschreiben an ganze Fraktion', level: 3 },
+    { id: 'mail.manage', module: 'mail', label: 'Fraktionspostfach verwalten (Zugriff, Signatur, Vorlagen)', level: 3 },
 
     { id: 'orders.view', module: 'orders', label: 'Aufträge ansehen', level: 0 },
     { id: 'orders.manage', module: 'orders', label: 'Aufträge verwalten', level: 1 },
