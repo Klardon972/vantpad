@@ -12,13 +12,14 @@ export interface Prefs {
 
 export const DEFAULT_WIDGETS = ['me', 'faction', 'proposals', 'staff', 'automation'];
 
-const defaults: Prefs = { theme: 'dark', accent: '#5b8cff', density: 'comfortable', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [] };
+const defaults: Prefs = { theme: 'dark', accent: '#8b5cf6', density: 'comfortable', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [] };
 
 export interface Me {
     account: { id: number; username: string | null; superadmin: boolean; ingame: boolean };
     citizen: { identifier: string; firstname: string; lastname: string; job: string; jobGrade: number } | null;
     faction: { id: number; job: string; label: string; color: string; modules: string[] } | null;
-    rank: { id: number; grade: number; label: string } | null;
+    rank: { id: number; grade: number; label: string; maxGrade: number } | null;
+    presence: { online: boolean; onDuty: boolean };
     perms: string[];
     modules: string[];
     characters: { identifier: string; firstname: string; lastname: string; job: string; jobGrade: number }[];

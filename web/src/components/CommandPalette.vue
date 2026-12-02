@@ -168,7 +168,7 @@ function onKey(e: KeyboardEvent) {
     outline: none;
 }
 kbd {
-    font: 500 10px var(--mono);
+    font: 500 10px var(--font);
     padding: 2px 5px;
     border-radius: 4px;
     border: 1px solid var(--line-strong);

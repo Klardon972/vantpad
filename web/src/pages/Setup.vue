@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import Brand from '../components/Brand.vue';
 import Icon from '../components/Icon.vue';
 import { api, auth } from '../lib/api';
 import { loadMe } from '../lib/session';
@@ -238,18 +239,12 @@ function copy(text: string) {
 <template>
     <div class="setup">
         <aside class="side">
-            <div class="brand">
-                <svg width="26" height="26" viewBox="0 0 32 32"><path d="M6 7h5l5 13.5L21 7h5l-8 19h-4z" fill="currentColor" /><rect x="22" y="22" width="4" height="4" rx="1.2" fill="var(--accent)" /></svg>
-                <div>
-                    <div class="b-name">VantPad</div>
-                    <div class="faint b-sub">Einrichtung</div>
-                </div>
-            </div>
+            <Brand sub="VantPad einrichten" />
 
             <div class="progress">
                 <div class="p-head">
                     <span class="label">Fortschritt</span>
-                    <span class="mono">{{ progress }} %</span>
+                    <span class="pct display">{{ progress }} %</span>
                 </div>
                 <div class="bar"><div class="fill" :style="{ width: progress + '%' }" /></div>
             </div>
@@ -269,24 +264,23 @@ function copy(text: string) {
             <div class="inner" :class="{ wide: step === 'factions' && keyOk }">
                 <!-- Einrichtungsschlüssel -->
                 <section v-if="!keyOk" class="step">
-                    <div class="eyebrow label">Willkommen</div>
-                    <h1>VantPad einrichten</h1>
+                                        <h1>VantPad einrichten</h1>
                     <p class="muted lead">VantPad liest deinen Server aus und schlägt Fraktionen, Ränge und Rechte vor. Du prüfst nur noch und bestätigst.</p>
                     <form class="key-form" @submit.prevent="verifyKey">
                         <label class="field">
                             <span>Einrichtungsschlüssel</span>
-                            <input v-model.trim="key" class="input mono" placeholder="steht in der Serverkonsole" autofocus />
+                            <input v-model.trim="key" class="input" placeholder="steht in der Serverkonsole" autofocus />
                         </label>
                         <button class="btn primary" :disabled="!key || busy">Weiter</button>
                     </form>
-                    <p class="faint small">Der Schlüssel wird beim ersten Start von VantPad in der Konsole ausgegeben und liegt in <span class="mono">server/setup-token.txt</span>.</p>
+                    <p class="faint small">Der Schlüssel wird beim ersten Start von VantPad in der Konsole ausgegeben und liegt in <span class="code-inline">server/setup-token.txt</span>.</p>
                 </section>
 
                 <!-- Schritt 1: Datenbank -->
                 <section v-else-if="step === 'db'" class="step">
-                    <div class="eyebrow label">Schritt 1 von 4</div>
+                    <div class="eyebrow">Schritt 1 von 4</div>
                     <h1>Datenbank</h1>
-                    <p class="muted lead">VantPad nutzt die Datenbank deines Spielservers und legt dort nur eigene Tabellen mit dem Präfix <span class="mono">vp_</span> an. Vorhandene Daten werden nicht verändert.</p>
+                    <p class="muted lead">VantPad nutzt die Datenbank deines Spielservers und legt dort nur eigene Tabellen mit dem Präfix <span class="code-inline">vp_</span> an. Vorhandene Daten werden nicht verändert.</p>
 
                     <div v-if="suggestion?.found && !manualDb" class="found">
                         <div class="found-head">
@@ -296,13 +290,13 @@ function copy(text: string) {
                         </div>
                         <dl class="kv">
                             <dt>Server</dt>
-                            <dd class="mono">{{ suggestion.cfg.host }}:{{ suggestion.cfg.port }}</dd>
+                            <dd>{{ suggestion.cfg.host }}:{{ suggestion.cfg.port }}</dd>
                             <dt>Datenbank</dt>
-                            <dd class="mono">{{ suggestion.cfg.database }}</dd>
+                            <dd>{{ suggestion.cfg.database }}</dd>
                             <dt>Benutzer</dt>
-                            <dd class="mono">{{ suggestion.cfg.user }}</dd>
+                            <dd>{{ suggestion.cfg.user }}</dd>
                             <dt>Version</dt>
-                            <dd class="mono">{{ suggestion.version }}</dd>
+                            <dd>{{ suggestion.version }}</dd>
                         </dl>
                         <div class="actions">
                             <button class="btn primary" :disabled="busy" @click="connectDb(true)">{{ busy ? 'Richte ein…' : 'Verwenden und Tabellen anlegen' }}</button>
@@ -312,13 +306,13 @@ function copy(text: string) {
 
                     <form v-else class="grid-form" @submit.prevent="connectDb(false)">
                         <p v-if="!status?.fivem.connected" class="hint">
-                            Tipp: Startest du zuerst die FiveM-Resource <span class="mono">vantpad</span>, liest VantPad die Verbindung automatisch aus deiner <span class="mono">server.cfg</span>.
+                            Tipp: Startest du zuerst die FiveM-Resource <span class="code-inline">vantpad</span>, liest VantPad die Verbindung automatisch aus deiner <span class="code-inline">server.cfg</span>.
                         </p>
-                        <label class="field wide"><span>Host</span><input v-model="db.host" class="input mono" /></label>
-                        <label class="field"><span>Port</span><input v-model.number="db.port" class="input mono" type="number" /></label>
-                        <label class="field"><span>Benutzer</span><input v-model="db.user" class="input mono" /></label>
-                        <label class="field"><span>Passwort</span><input v-model="db.password" class="input mono" type="password" /></label>
-                        <label class="field wide"><span>Datenbank</span><input v-model="db.database" class="input mono" placeholder="z. B. es_extended" /></label>
+                        <label class="field wide"><span>Host</span><input v-model="db.host" class="input" /></label>
+                        <label class="field"><span>Port</span><input v-model.number="db.port" class="input" type="number" /></label>
+                        <label class="field"><span>Benutzer</span><input v-model="db.user" class="input" /></label>
+                        <label class="field"><span>Passwort</span><input v-model="db.password" class="input" type="password" /></label>
+                        <label class="field wide"><span>Datenbank</span><input v-model="db.database" class="input" placeholder="z. B. es_extended" /></label>
                         <div class="actions wide">
                             <button class="btn primary" :disabled="busy || !db.database">{{ busy ? 'Verbinde…' : 'Verbinden und Tabellen anlegen' }}</button>
                             <button v-if="suggestion?.found" type="button" class="btn ghost" @click="manualDb = false">Zurück zum Vorschlag</button>
@@ -328,7 +322,7 @@ function copy(text: string) {
 
                 <!-- Schritt 2: Framework -->
                 <section v-else-if="step === 'framework'" class="step">
-                    <div class="eyebrow label">Schritt 2 von 4</div>
+                    <div class="eyebrow">Schritt 2 von 4</div>
                     <h1>Framework</h1>
                     <p v-if="migration" class="muted lead">
                         {{ migration.applied.length ? `${migration.applied.length} Migration angewendet.` : 'Tabellen waren bereits vorhanden.' }}
@@ -361,7 +355,7 @@ function copy(text: string) {
 
                 <!-- Schritt 3: Fraktionen -->
                 <section v-else-if="step === 'factions'" class="step">
-                    <div class="eyebrow label">Schritt 3 von 4</div>
+                    <div class="eyebrow">Schritt 3 von 4</div>
                     <h1>Fraktionen</h1>
                     <p class="muted lead">
                         {{ suggestions.length }} Jobs gefunden, {{ citizenCount }} Charaktere in der Datenbank. Vorlagen, Module und Rechte pro Rang sind vorbereitet. Du kannst alles später ändern.
@@ -374,7 +368,7 @@ function copy(text: string) {
                                 <span class="swatch" :style="{ background: s.color }" />
                                 <div class="fname">
                                     <strong>{{ s.label }}</strong>
-                                    <span class="mono faint">{{ s.job }}</span>
+                                    <span class="faint">{{ s.job }}</span>
                                 </div>
                                 <span class="chip">{{ catalog.templates.find((t: any) => t.id === s.template)?.label }}</span>
                                 <span class="faint small num">{{ s.ranks.length }} {{ s.ranks.length === 1 ? 'Rang' : 'Ränge' }}</span>
@@ -404,7 +398,7 @@ function copy(text: string) {
                                     <table class="table ranks">
                                         <tbody>
                                             <tr v-for="r in s.ranks" :key="r.grade">
-                                                <td class="mono faint num">{{ r.grade }}</td>
+                                                <td class="faint num">{{ r.grade }}</td>
                                                 <td>{{ r.label }}</td>
                                                 <td>
                                                     <select class="input sel" :value="r.level" @change="setLevel(s, r, Number(($event.target as HTMLSelectElement).value))">
@@ -434,7 +428,7 @@ function copy(text: string) {
 
                 <!-- Schritt 4: Admin -->
                 <section v-else-if="step === 'admin'" class="step">
-                    <div class="eyebrow label">Schritt 4 von 4</div>
+                    <div class="eyebrow">Schritt 4 von 4</div>
                     <h1>Administrator</h1>
                     <p v-if="importResult" class="muted lead">{{ importResult.imported }} Fraktionen mit {{ importResult.members }} Mitarbeitern übernommen. Lege jetzt dein Konto für die Weboberfläche an.</p>
                     <form class="grid-form" @submit.prevent="createAdmin">
@@ -443,7 +437,7 @@ function copy(text: string) {
                         <label class="field"><span>Wiederholen</span><input v-model="admin.password2" class="input" :class="{ bad: pwMismatch }" type="password" autocomplete="new-password" /></label>
                         <label class="field wide">
                             <span>FiveM-License <span class="faint">(optional)</span></span>
-                            <input v-model.trim="admin.license" class="input mono" placeholder="license:…" />
+                            <input v-model.trim="admin.license" class="input" placeholder="license:…" />
                             <span class="faint small">Verknüpft das Konto mit deinem Spieler, damit du im Tablet ebenfalls Admin bist.</span>
                         </label>
                         <div class="actions wide">
@@ -455,11 +449,10 @@ function copy(text: string) {
 
                 <!-- Fertig -->
                 <section v-else-if="step === 'done'" class="step">
-                    <div class="eyebrow label">Fertig</div>
-                    <h1>VantPad ist einsatzbereit</h1>
-                    <p class="muted lead">Trage diese zwei Zeilen in deine <span class="mono">server.cfg</span> ein und starte die Resource <span class="mono">vantpad</span>. Danach öffnet F5 im Spiel das Tablet.</p>
+                                        <h1>VantPad ist einsatzbereit</h1>
+                    <p class="muted lead">Trage diese zwei Zeilen in deine <span class="code-inline">server.cfg</span> ein und starte die Resource <span class="code-inline">vantpad</span>. Danach öffnet F5 im Spiel das Tablet.</p>
                     <div class="code">
-                        <pre class="mono">set vantpad_url "{{ finish?.publicUrl }}"
+                        <pre>set vantpad_url "{{ finish?.publicUrl }}"
 set vantpad_token "{{ finish?.serverToken }}"</pre>
                         <button class="btn sm" @click="copy(`set vantpad_url &quot;${finish?.publicUrl}&quot;\nset vantpad_token &quot;${finish?.serverToken}&quot;`)">Kopieren</button>
                     </div>
@@ -496,13 +489,6 @@ set vantpad_token "{{ finish?.serverToken }}"</pre>
     display: flex;
     gap: 12px;
     align-items: center;
-}
-.b-name {
-    font-weight: 600;
-    font-size: 16px;
-}
-.b-sub {
-    font-size: 12px;
 }
 .p-head {
     display: flex;
@@ -574,7 +560,22 @@ li.ok .tick {
     gap: var(--s4);
 }
 .eyebrow {
-    color: var(--accent);
+    color: var(--accent-2);
+    font-size: 13px;
+    font-weight: 600;
+}
+.pct {
+    font-size: 13px;
+    font-weight: 600;
+}
+.code-inline {
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    font-size: 0.92em;
+}
+.step h1 {
+    font-size: 28px;
 }
 .lead {
     margin: 0;
@@ -810,6 +811,7 @@ li.ok .tick {
 }
 .code pre {
     margin: 0;
+    font-family: Consolas, ui-monospace, monospace;
     padding: var(--s4) var(--s5);
     font-size: 13px;
     overflow-x: auto;

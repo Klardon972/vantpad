@@ -63,7 +63,7 @@ const tplLabel = (id: string) => templates.value.find((t) => t.id === id)?.label
 
 <template>
     <div class="page">
-        <PageHeader title="Fraktionen" sub="VantPad gleicht alle 5 Minuten mit dem Framework ab.">
+        <PageHeader sub="VantPad gleicht alle 5 Minuten mit dem Framework ab.">
             <span v-if="syncInfo" class="faint small">{{ syncInfo }}</span>
             <button class="btn sm" :disabled="syncing" @click="sync"><Icon name="sync" :size="15" /> {{ syncing ? 'Gleiche ab…' : 'Jetzt abgleichen' }}</button>
         </PageHeader>
@@ -87,7 +87,7 @@ const tplLabel = (id: string) => templates.value.find((t) => t.id === id)?.label
                         <div class="fname">
                             <span class="swatch" :style="{ background: f.color }" />
                             <strong>{{ f.label }}</strong>
-                            <span class="mono faint">{{ f.job }}</span>
+                            <span class="faint">{{ f.job }}</span>
                         </div>
                     </td>
                     <td class="muted">{{ tplLabel(f.template) }}</td>
@@ -107,7 +107,7 @@ const tplLabel = (id: string) => templates.value.find((t) => t.id === id)?.label
                         <td>
                             <div class="fname">
                                 <span class="swatch" :style="{ background: s.color }" />
-                                {{ s.label }} <span class="mono faint">{{ s.job }}</span>
+                                {{ s.label }} <span class="faint">{{ s.job }}</span>
                             </div>
                         </td>
                         <td class="muted">{{ tplLabel(s.template) }}</td>

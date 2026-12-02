@@ -177,7 +177,7 @@ const permLabel = (p: string) => catalog.value?.permissions.find((x) => x.id ===
                                 <th class="pcol" />
                                 <th v-for="r in data.ranks" :key="r.id" class="rcol">
                                     <div class="rname" :title="r.label">
-                                        <span class="mono faint">{{ r.grade }}</span>
+                                        <span class="faint">{{ r.grade }}</span>
                                         <button class="link" :disabled="!data.canManage" @click="renameRank(r)">{{ r.label }}</button>
                                     </div>
                                     <div v-if="r.missingInFramework" class="chip warn tiny">fehlt im Framework</div>
@@ -210,7 +210,7 @@ const permLabel = (p: string) => catalog.value?.permissions.find((x) => x.id ===
 
                 <form v-if="data.canManage" class="add-rank" @submit.prevent="addRank">
                     <span class="label">Eigener Rang</span>
-                    <input v-model.number="newRank.grade" type="number" class="input sm-in mono" min="0" placeholder="Stufe" />
+                    <input v-model.number="newRank.grade" type="number" class="input sm-in" min="0" placeholder="Stufe" />
                     <input v-model.trim="newRank.label" class="input" placeholder="Bezeichnung" />
                     <button class="btn sm" :disabled="!newRank.label">Hinzufügen</button>
                     <template v-for="r in data.ranks.filter((x: any) => x.source === 'manual' || x.missingInFramework)" :key="r.id">

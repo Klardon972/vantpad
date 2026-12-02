@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
+import RankBadge from '../components/RankBadge.vue';
 import { get } from '../lib/api';
 import { ago } from '../lib/format';
 import { session } from '../lib/session';
@@ -26,12 +27,13 @@ const filtered = computed(() => {
     const t = q.value.trim().toLowerCase();
     return members.value.filter((m) => (!onlyOnline.value || m.online) && (!t || `${m.firstname} ${m.lastname} ${m.rank}`.toLowerCase().includes(t)));
 });
+const maxGrade = computed(() => Math.max(0, ...members.value.map((m) => m.grade)));
 const onDuty = computed(() => members.value.filter((m) => m.onDuty).length);
 </script>
 
 <template>
     <div class="page">
-        <PageHeader title="Personal" :sub="members.length ? `${members.length} Mitarbeiter · ${onDuty} im Dienst` : undefined">
+        <PageHeader :sub="members.length ? `${members.length} Mitarbeiter · ${onDuty} im Dienst` : undefined">
             <label class="tog"><input v-model="onlyOnline" type="checkbox" class="switch" /> Nur online</label>
             <input v-model="q" class="input search" placeholder="Filtern…" />
         </PageHeader>
@@ -49,11 +51,11 @@ const onDuty = computed(() => members.value.filter((m) => m.onDuty).length);
             <tbody>
                 <tr v-for="m in filtered" :key="m.identifier" class="clickable" @click="$router.push(`/citizens/${encodeURIComponent(m.identifier)}`)">
                     <td><strong>{{ m.firstname }} {{ m.lastname }}</strong></td>
-                    <td><span class="mono faint">{{ m.grade }}</span> {{ m.rank }}</td>
+                    <td><span class="rk"><RankBadge :grade="m.grade" :max="maxGrade" :color="session.me?.faction?.color" :size="16" />{{ m.rank }}</span></td>
                     <td>
                         <span class="st"><span class="dot" :class="m.onDuty ? 'ok' : m.online ? 'warn' : ''" />{{ m.onDuty ? 'Im Dienst' : m.online ? 'Online' : 'Offline' }}</span>
                     </td>
-                    <td class="mono muted">{{ m.phone ?? '–' }}</td>
+                    <td class="muted">{{ m.phone ?? '–' }}</td>
                     <td class="muted">{{ ago(m.joinedAt) }}</td>
                 </tr>
                 <tr v-if="!filtered.length">
@@ -78,6 +80,11 @@ const onDuty = computed(() => members.value.filter((m) => m.onDuty).length);
     gap: 8px;
     font-size: 13px;
     color: var(--text-2);
+}
+.rk {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
 }
 .st {
     display: inline-flex;

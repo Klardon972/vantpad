@@ -11,6 +11,10 @@ const q = ref(String(route.query.q ?? ''));
 const results = ref<any[]>([]);
 const error = ref('');
 let timer: number | undefined;
+const TYPES: Record<string, string> = { car: 'PKW', bike: 'Motorrad', boat: 'Boot', heli: 'Hubschrauber', plane: 'Flugzeug', truck: 'LKW' };
+const typeName = (t: string | null) => (t ? (TYPES[t] ?? t) : '–');
+// ESX speichert nur den Modell-Hash; Klarnamen liefert später die FiveM-Resource
+const modelName = (m: string | null) => (!m ? '–' : /^-?\d+$/.test(m) ? `Hash ${m}` : m.charAt(0).toUpperCase() + m.slice(1));
 
 async function search() {
     error.value = '';
@@ -36,10 +40,10 @@ onMounted(search);
 
 <template>
     <div class="page">
-        <PageHeader title="Fahrzeuge" sub="Suche nach Kennzeichen (auch Teile davon)." />
+        <PageHeader sub="Suche nach Kennzeichen (auch Teile davon)." />
         <div class="searchbar">
             <Icon name="search" />
-            <input v-model="q" class="mono" placeholder="Kennzeichen" autofocus />
+            <input v-model="q" placeholder="Kennzeichen" autofocus />
         </div>
         <div v-if="error" class="error-box">{{ error }}</div>
         <table v-if="results.length" class="table">
@@ -53,9 +57,9 @@ onMounted(search);
             </thead>
             <tbody>
                 <tr v-for="v in results" :key="v.plate" :class="{ clickable: !!v.owner }" @click="v.owner && router.push(`/citizens/${encodeURIComponent(v.owner)}`)">
-                    <td><span class="plate mono">{{ v.plate }}</span></td>
-                    <td class="mono muted">{{ v.model ?? '–' }}</td>
-                    <td class="muted">{{ v.type ?? '–' }}</td>
+                    <td><span class="plate">{{ v.plate }}</span></td>
+                    <td class="muted">{{ modelName(v.model) }}</td>
+                    <td class="muted">{{ typeName(v.type) }}</td>
                     <td>{{ v.ownerName ?? '–' }}</td>
                 </tr>
             </tbody>
@@ -93,12 +97,5 @@ onMounted(search);
     color: var(--text);
     font-size: 15px;
     text-transform: uppercase;
-}
-.plate {
-    padding: 2px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    font-weight: 500;
 }
 </style>

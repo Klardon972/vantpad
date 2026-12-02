@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import Brand from './components/Brand.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import Icon from './components/Icon.vue';
+import RankBadge from './components/RankBadge.vue';
 import { auth, post } from './lib/api';
 import { visibleNav } from './lib/nav';
 import { session } from './lib/session';
@@ -11,15 +13,36 @@ const route = useRoute();
 const router = useRouter();
 const bare = computed(() => !!route.meta.bare);
 const palette = ref(false);
+const now = ref(new Date());
+let clock: number | undefined;
 
+const me = computed(() => session.me);
 const initials = computed(() => {
-    const c = session.me?.citizen;
+    const c = me.value?.citizen;
     if (c) return `${c.firstname[0] ?? ''}${c.lastname[0] ?? ''}`.toUpperCase();
-    return (session.me?.account.username ?? '?').slice(0, 2).toUpperCase();
+    return (me.value?.account.username ?? '?').slice(0, 2).toUpperCase();
 });
 const displayName = computed(() => {
-    const c = session.me?.citizen;
-    return c ? `${c.firstname} ${c.lastname}` : (session.me?.account.username ?? '');
+    const c = me.value?.citizen;
+    return c ? `${c.firstname} ${c.lastname}` : (me.value?.account.username ?? '');
+});
+const presence = computed(() => {
+    const p = me.value?.presence;
+    if (!me.value?.citizen) return { cls: '', text: me.value?.account.superadmin ? 'Verwaltung' : 'Kein Charakter' };
+    if (p?.onDuty) return { cls: 'ok', text: 'Im Dienst' };
+    if (p?.online) return { cls: 'warn', text: 'Außer Dienst' };
+    return { cls: '', text: 'Nicht im Spiel' };
+});
+
+// Navigation in Gruppen: Arbeit (Register, Akten), Fraktion (Personal, Verwaltung)
+const workIds = new Set(['home', 'citizens', 'vehicles', 'documents', 'dispatch', 'livemap', 'calendar', 'mail', 'timeclock']);
+const navWork = computed(() => visibleNav.value.filter((n) => workIds.has(n.id)));
+const navAdmin = computed(() => visibleNav.value.filter((n) => !workIds.has(n.id)));
+
+const pageTitle = computed(() => {
+    const hit = [...visibleNav.value].sort((a, b) => b.to.length - a.to.length).find((n) => (n.to === '/' ? route.path === '/' : route.path.startsWith(n.to)));
+    if (route.path.startsWith('/settings')) return 'Einstellungen';
+    return hit?.label ?? 'VantPad';
 });
 
 function onKey(e: KeyboardEvent) {
@@ -27,9 +50,17 @@ function onKey(e: KeyboardEvent) {
         e.preventDefault();
         palette.value = !palette.value;
     }
+    // Im Ingame-Tablet schließt Esc das Tablet (sofern keine Palette offen ist)
+    if (e.key === 'Escape' && !palette.value && window.parent !== window) window.parent.postMessage({ type: 'vantpad:close' }, '*');
 }
-onMounted(() => window.addEventListener('keydown', onKey));
-onUnmounted(() => window.removeEventListener('keydown', onKey));
+onMounted(() => {
+    window.addEventListener('keydown', onKey);
+    clock = window.setInterval(() => (now.value = new Date()), 15000);
+});
+onUnmounted(() => {
+    window.removeEventListener('keydown', onKey);
+    clearInterval(clock);
+});
 
 async function logout() {
     await post('/api/auth/logout').catch(() => {});
@@ -45,57 +76,75 @@ function isActive(to: string) {
 
 <template>
     <router-view v-if="bare" />
-    <div v-else-if="session.me" class="shell">
+    <div v-else-if="me" class="shell">
         <aside class="rail">
-            <router-link to="/" class="brand" title="VantPad">
-                <svg width="22" height="22" viewBox="0 0 32 32"><path d="M6 7h5l5 13.5L21 7h5l-8 19h-4z" fill="currentColor" /><rect x="22" y="22" width="4" height="4" rx="1.2" fill="var(--accent)" /></svg>
-                <span>VantPad</span>
+            <router-link to="/" class="brandlink"><Brand sub="VantPad" /></router-link>
+
+            <!-- Dienstausweis -->
+            <router-link to="/settings" class="idcard" :style="{ '--fc': me.faction?.color ?? 'var(--accent)' }">
+                <div class="stripe" />
+                <div class="id-top">
+                    <div class="avatar">{{ initials }}</div>
+                    <div class="id-who">
+                        <div class="id-name">{{ displayName }}</div>
+                        <div class="id-faction">{{ me.faction?.label ?? (me.account.superadmin ? 'Serveradministration' : 'Ohne Fraktion') }}</div>
+                    </div>
+                </div>
+                <div class="id-bottom">
+                    <div v-if="me.rank" class="id-rank">
+                        <RankBadge :grade="me.rank.grade" :max="me.rank.maxGrade" :color="me.faction?.color" :size="16" />
+                        <span>{{ me.rank.label }}</span>
+                    </div>
+                    <div v-else class="id-rank faint">{{ me.account.username ?? '' }}</div>
+                    <div class="id-state"><span class="dot" :class="presence.cls" />{{ presence.text }}</div>
+                </div>
             </router-link>
 
-            <button class="search-trigger" @click="palette = true">
-                <Icon name="search" :size="16" />
-                <span>Suchen</span>
-                <kbd>Strg K</kbd>
-            </button>
-
             <nav>
-                <router-link v-for="n in visibleNav" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">
+                <router-link v-for="n in navWork" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">
                     <Icon :name="n.icon" />
                     <span>{{ n.label }}</span>
                 </router-link>
+                <template v-if="navAdmin.length">
+                    <div class="nav-sep">Verwaltung</div>
+                    <router-link v-for="n in navAdmin" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">
+                        <Icon :name="n.icon" />
+                        <span>{{ n.label }}</span>
+                    </router-link>
+                </template>
+                <template v-if="session.prefs.pinned.length">
+                    <div class="nav-sep">Angeheftet</div>
+                    <router-link v-for="p in session.prefs.pinned" :key="p.to" :to="p.to" class="nav-item small">
+                        <Icon name="pin" :size="15" />
+                        <span>{{ p.label }}</span>
+                    </router-link>
+                </template>
             </nav>
 
-            <div v-if="session.prefs.pinned.length" class="pins">
-                <div class="label">Schnellzugriff</div>
-                <router-link v-for="p in session.prefs.pinned" :key="p.to" :to="p.to" class="nav-item small">
-                    <Icon name="pin" :size="15" />
-                    <span>{{ p.label }}</span>
-                </router-link>
-            </div>
-
-            <div class="me">
-                <router-link to="/settings" class="me-link" :class="{ active: isActive('/settings') }">
-                    <div class="avatar" :style="session.me.faction ? { '--fc': session.me.faction.color } : {}">{{ initials }}</div>
-                    <div class="me-text">
-                        <div class="me-name">{{ displayName }}</div>
-                        <div class="me-sub">
-                            <template v-if="session.me.faction">{{ session.me.rank?.label ?? '–' }} · {{ session.me.faction.label }}</template>
-                            <template v-else-if="session.me.account.superadmin">Serveradministrator</template>
-                            <template v-else>Keine Fraktion</template>
-                        </div>
-                    </div>
-                </router-link>
-                <button class="btn ghost sm icon" title="Abmelden" @click="logout"><Icon name="logout" :size="16" /></button>
+            <div class="rail-foot">
+                <router-link to="/settings" class="btn ghost sm" :class="{ on: isActive('/settings') }"><Icon name="settings" :size="15" /> Einstellungen</router-link>
+                <button class="btn ghost sm iconbtn" title="Abmelden" @click="logout"><Icon name="logout" :size="15" /></button>
             </div>
         </aside>
 
-        <main class="main">
-            <router-view v-slot="{ Component }">
-                <transition name="fade" mode="out-in">
-                    <component :is="Component" :key="route.path" />
-                </transition>
-            </router-view>
-        </main>
+        <div class="stage">
+            <header class="topbar">
+                <div class="tb-title">{{ pageTitle }}</div>
+                <button class="search-trigger" @click="palette = true">
+                    <Icon name="search" :size="16" />
+                    <span>Person, Kennzeichen oder Bereich suchen</span>
+                    <kbd>Strg K</kbd>
+                </button>
+                <div class="tb-clock">
+                    <span class="time">{{ now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) }}</span>
+                    <span class="date">{{ now.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) }}</span>
+                </div>
+            </header>
+            <main class="main">
+                <!-- Kein Übergang: sofortiger Seitenwechsel, und kein Hängenbleiben, wenn das Tablet verborgen ist -->
+                <router-view :key="route.path" />
+            </main>
+        </div>
 
         <CommandPalette v-model="palette" />
     </div>
@@ -106,44 +155,210 @@ function isActive(to: string) {
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: 232px 1fr;
+    grid-template-columns: 252px 1fr;
     height: 100%;
 }
 .rail {
     display: flex;
     flex-direction: column;
     gap: var(--s4);
-    padding: var(--s4) var(--s3);
-    background: var(--glass);
-    backdrop-filter: blur(20px) saturate(140%);
+    padding: var(--s4) var(--s3) var(--s3);
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 6%, var(--glass)), var(--glass) 40%);
+    backdrop-filter: blur(22px) saturate(150%);
     border-right: 1px solid var(--line);
     min-height: 0;
 }
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 4px 8px;
-    font-weight: 600;
-    font-size: 15px;
-    letter-spacing: -0.01em;
+.brandlink {
+    padding: 2px 6px 4px;
 }
-.search-trigger {
+
+/* Dienstausweis */
+.idcard {
+    --fc: var(--accent);
+    position: relative;
+    display: grid;
+    gap: 12px;
+    padding: 12px 12px 10px 16px;
+    border-radius: var(--r);
+    background:
+        linear-gradient(135deg, color-mix(in oklab, var(--fc) 16%, transparent), transparent 60%),
+        var(--surface);
+    border: 1px solid color-mix(in oklab, var(--fc) 22%, var(--line));
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    transition: border-color 0.15s;
+}
+.idcard:hover {
+    border-color: color-mix(in oklab, var(--fc) 45%, var(--line));
+}
+.stripe {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--fc);
+}
+.id-top {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.avatar {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font: 700 13px var(--display);
+    background: color-mix(in oklab, var(--fc) 25%, var(--surface-2));
+    color: color-mix(in oklab, var(--fc) 35%, #fff);
+    border: 1px solid color-mix(in oklab, var(--fc) 40%, transparent);
+}
+.id-who {
+    min-width: 0;
+}
+.id-name {
+    font-weight: 650;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.id-faction {
+    font-size: 12px;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.id-bottom {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--line-strong);
+    font-size: 12px;
+}
+.id-rank {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.id-state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+nav {
+    display: grid;
+    gap: 1px;
+    overflow-y: auto;
+    align-content: start;
+    flex: 1;
+}
+.nav-sep {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    padding: 14px 10px 6px;
+}
+.nav-item {
+    display: flex;
+    align-items: center;
+    gap: 11px;
     height: 34px;
     padding: 0 10px;
     border-radius: var(--r-sm);
-    border: 1px solid var(--line);
+    color: var(--text-2);
+    font-weight: 550;
+    font-size: 13.5px;
+    transition:
+        background 0.12s,
+        color 0.12s;
+}
+.nav-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+.nav-item.active {
+    background: linear-gradient(90deg, var(--accent-soft), transparent);
+    color: var(--text);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+.nav-item.active :deep(svg) {
+    color: var(--accent-2);
+}
+.nav-item.small {
+    height: 30px;
+    font-size: 13px;
+}
+.rail-foot {
+    display: flex;
+    justify-content: space-between;
+    padding-top: var(--s2);
+    border-top: 1px solid var(--line);
+}
+.rail-foot .on {
+    color: var(--text);
+    background: var(--surface-2);
+}
+.iconbtn {
+    width: 30px;
+    padding: 0;
+}
+
+.stage {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--s5);
+    height: 60px;
+    flex: none;
+    padding: 0 var(--s6);
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in oklab, var(--bg) 60%, transparent);
+    backdrop-filter: blur(14px);
+}
+.tb-title {
+    font: 600 15px var(--display);
+    min-width: 160px;
+}
+.search-trigger {
+    flex: 1;
+    max-width: 520px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
     background: var(--bg-tint);
     color: var(--text-3);
-    font: 400 13px var(--font);
+    font: 400 13.5px var(--font);
     cursor: pointer;
-    transition: border-color 0.15s;
+    transition:
+        border-color 0.15s,
+        color 0.15s;
 }
 .search-trigger:hover {
-    border-color: var(--line-strong);
+    border-color: var(--accent-line);
     color: var(--text-2);
 }
 .search-trigger span {
@@ -151,120 +366,29 @@ function isActive(to: string) {
     text-align: left;
 }
 kbd {
-    font: 500 10px var(--mono);
-    padding: 2px 5px;
-    border-radius: 4px;
+    font: 600 10.5px var(--font);
+    padding: 2px 6px;
+    border-radius: 5px;
     border: 1px solid var(--line-strong);
+    background: var(--surface-2);
     color: var(--text-3);
 }
-nav {
+.tb-clock {
+    margin-left: auto;
     display: grid;
-    gap: 2px;
-    overflow-y: auto;
+    justify-items: end;
+    line-height: 1.15;
 }
-.nav-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 10px;
-    border-radius: var(--r-sm);
-    color: var(--text-2);
-    font-weight: 500;
-    font-size: 13.5px;
-    transition:
-        background 0.12s,
-        color 0.12s;
-    position: relative;
+.time {
+    font: 600 15px var(--display);
 }
-.nav-item:hover {
-    background: var(--surface-2);
-    color: var(--text);
-}
-.nav-item.active {
-    background: var(--surface-2);
-    color: var(--text);
-}
-.nav-item.active::before {
-    content: '';
-    position: absolute;
-    left: -12px;
-    top: 9px;
-    bottom: 9px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background: var(--accent);
-}
-.nav-item.small {
-    height: 30px;
-    font-size: 13px;
-}
-.pins {
-    display: grid;
-    gap: 2px;
-}
-.pins .label {
-    padding: 0 10px 4px;
-}
-.me {
-    margin-top: auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding-top: var(--s3);
-    border-top: 1px solid var(--line);
-}
-.me-link {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px;
-    border-radius: var(--r-sm);
-}
-.me-link:hover,
-.me-link.active {
-    background: var(--surface-2);
-}
-.avatar {
-    --fc: var(--accent);
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: 9px;
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    font-weight: 600;
-    background: color-mix(in oklab, var(--fc) 22%, var(--surface-2));
-    color: color-mix(in oklab, var(--fc) 70%, var(--text));
-    border: 1px solid color-mix(in oklab, var(--fc) 30%, transparent);
-}
-.me-text {
-    min-width: 0;
-}
-.me-name {
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.me-sub {
+.date {
     font-size: 11.5px;
     color: var(--text-3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.btn.icon {
-    width: 32px;
-    padding: 0;
-    justify-content: center;
 }
 .main {
-    min-width: 0;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     position: relative;
 }

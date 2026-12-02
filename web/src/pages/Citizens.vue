@@ -41,7 +41,7 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
 
 <template>
     <div class="page">
-        <PageHeader title="Bürger" sub="Suche nach Name, Telefonnummer oder Geburtsdatum. Mehrere Wörter grenzen ein." />
+        <PageHeader sub="Suche nach Name, Telefonnummer oder Geburtsdatum. Mehrere Wörter grenzen ein." />
         <div class="searchbar">
             <Icon name="search" />
             <input v-model="q" placeholder="z. B. Lena Hoff oder 555-01" autofocus />
@@ -61,9 +61,9 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
             <tbody>
                 <tr v-for="c in results" :key="c.identifier" class="clickable" @click="router.push(`/citizens/${encodeURIComponent(c.identifier)}`)">
                     <td><strong>{{ c.lastname }}</strong>, {{ c.firstname }}</td>
-                    <td class="mono muted">{{ c.dateofbirth ?? '–' }}</td>
+                    <td class="muted">{{ c.dateofbirth ?? '–' }}</td>
                     <td class="muted">{{ sexLabel(c.sex) }}</td>
-                    <td class="mono muted">{{ c.phone ?? '–' }}</td>
+                    <td class="muted">{{ c.phone ?? '–' }}</td>
                     <td class="muted">{{ c.job }}</td>
                 </tr>
                 <tr v-if="!results.length && !loading">

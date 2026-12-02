@@ -5,7 +5,7 @@ import { post } from '../lib/api';
 import { visibleNav } from '../lib/nav';
 import { loadMe, session } from '../lib/session';
 
-const accents = ['#5b8cff', '#3fc6a8', '#9b7bff', '#f0b44c', '#ef6a6a', '#e8ecf2'];
+const accents = ['#8b5cf6', '#6366f1', '#0ea5e9', '#14b8a6', '#f5a524', '#f43f5e'];
 const error = ref('');
 
 function moveNav(id: string, dir: -1 | 1) {
@@ -29,7 +29,7 @@ async function pickChar(identifier: string | null) {
 
 <template>
     <div class="page">
-        <PageHeader title="Einstellungen" sub="Änderungen werden automatisch gespeichert." />
+        <PageHeader sub="Änderungen werden automatisch gespeichert." />
 
         <section class="row">
             <div>
@@ -70,7 +70,7 @@ async function pickChar(identifier: string | null) {
             </div>
             <ul class="order">
                 <li v-for="(n, i) in visibleNav" :key="n.id">
-                    <span class="faint mono">{{ i + 1 }}</span>
+                    <span class="faint">{{ i + 1 }}</span>
                     <span class="grow">{{ n.label }}</span>
                     <button class="btn ghost sm" :disabled="i === 0" @click="moveNav(n.id, -1)">↑</button>
                     <button class="btn ghost sm" :disabled="i === visibleNav.length - 1" @click="moveNav(n.id, 1)">↓</button>

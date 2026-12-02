@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import Brand from '../components/Brand.vue';
 import { auth, post } from '../lib/api';
 import { loadMe } from '../lib/session';
 
@@ -28,54 +29,100 @@ async function submit() {
 </script>
 
 <template>
-    <div class="wrap">
-        <form class="card" @submit.prevent="submit">
-            <div class="brand">
-                <svg width="28" height="28" viewBox="0 0 32 32"><path d="M6 7h5l5 13.5L21 7h5l-8 19h-4z" fill="currentColor" /><rect x="22" y="22" width="4" height="4" rx="1.2" fill="var(--accent)" /></svg>
-                <span>VantPad</span>
+    <div class="login">
+        <section class="art">
+            <img src="/brand/emblem.png" alt="VantageRP" class="emblem" />
+            <div class="art-text">
+                <Brand size="lg" :emblem="false" />
+                <p>Akten, Personal und Leitstelle der Fraktionen von Vantage City.</p>
             </div>
-            <label class="field"><span>Benutzername</span><input v-model.trim="username" class="input" autocomplete="username" autofocus /></label>
-            <label class="field"><span>Passwort</span><input v-model="password" class="input" type="password" autocomplete="current-password" /></label>
-            <button class="btn primary full" :disabled="busy || !username || !password">{{ busy ? 'Melde an…' : 'Anmelden' }}</button>
-            <div v-if="error" class="error-box">{{ error }}</div>
-            <p class="faint small">Im Spiel meldest du dich automatisch über das Tablet an.</p>
-        </form>
+        </section>
+
+        <section class="form-side">
+            <form class="form" @submit.prevent="submit">
+                <div>
+                    <h1>Anmelden</h1>
+                    <p class="muted">Mit deinem VantPad-Konto. Im Spiel meldet dich das Tablet automatisch an.</p>
+                </div>
+                <label class="field"><span>Benutzername</span><input v-model.trim="username" class="input big" autocomplete="username" autofocus /></label>
+                <label class="field"><span>Passwort</span><input v-model="password" class="input big" type="password" autocomplete="current-password" /></label>
+                <button class="btn primary big" :disabled="busy || !username || !password">{{ busy ? 'Melde an…' : 'Anmelden' }}</button>
+                <div v-if="error" class="error-box">{{ error }}</div>
+            </form>
+        </section>
     </div>
 </template>
 
 <style scoped>
-.wrap {
+.login {
     position: relative;
     z-index: 1;
     height: 100%;
     display: grid;
-    place-items: center;
-    padding: var(--s5);
+    grid-template-columns: 1.15fr 1fr;
 }
-.card {
+.art {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    padding: var(--s7);
+    background:
+        radial-gradient(70% 60% at 45% 40%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
+        linear-gradient(160deg, #120d1e, #08060d);
+    border-right: 1px solid var(--line);
+}
+.emblem {
+    position: absolute;
+    width: min(78%, 620px);
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%);
+    opacity: 0.9;
+    filter: drop-shadow(0 30px 80px rgba(139, 92, 246, 0.35));
+    pointer-events: none;
+}
+.art-text {
+    position: relative;
+    display: grid;
+    gap: 10px;
+}
+.art-text p {
+    margin: 0;
+    max-width: 40ch;
+    color: #b7b0c8;
+    font-size: 15px;
+}
+.form-side {
+    display: grid;
+    place-items: center;
+    padding: var(--s6);
+}
+.form {
     width: min(380px, 100%);
     display: grid;
     gap: var(--s4);
-    padding: var(--s6);
-    border-radius: var(--r-lg);
-    background: var(--glass);
-    backdrop-filter: blur(20px);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow);
 }
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-weight: 600;
-    font-size: 17px;
-    margin-bottom: var(--s2);
+.form h1 {
+    font-size: 24px;
 }
-.full {
-    justify-content: center;
+.form p {
+    margin: 8px 0 var(--s2);
+    font-size: 13.5px;
 }
-.small {
-    font-size: 12px;
-    margin: 0;
+.big {
+    height: 44px;
+}
+.btn.big {
+    font-size: 14px;
+    margin-top: var(--s2);
+}
+@media (max-width: 900px) {
+    .login {
+        grid-template-columns: 1fr;
+    }
+    .art {
+        display: none;
+    }
 }
 </style>

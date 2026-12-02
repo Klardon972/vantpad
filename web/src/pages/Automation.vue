@@ -44,7 +44,7 @@ const kindLabel: Record<string, string> = { 'faction.new': 'Neuer Job', 'rank.ne
 
 <template>
     <div class="page">
-        <PageHeader title="Automatik" sub="Was VantPad selbst erkannt und geändert hat. Kritische Änderungen warten auf deine Bestätigung." />
+        <PageHeader sub="Was VantPad selbst erkannt und geändert hat. Kritische Änderungen warten auf deine Bestätigung." />
         <div v-if="error" class="error-box">{{ error }}</div>
 
         <section class="block">
@@ -62,7 +62,7 @@ const kindLabel: Record<string, string> = { 'faction.new': 'Neuer Job', 'rank.ne
                     <template v-if="p.kind === 'faction.new'">
                         <div class="faint small">Vorlage {{ p.payload.template }} · {{ p.payload.modules.length }} Module</div>
                         <div v-for="r in p.payload.ranks" :key="r.grade" class="small">
-                            <span class="mono faint">{{ r.grade }}</span> {{ r.label }} – {{ r.perms.length }} Rechte
+                            <span class="faint">{{ r.grade }}</span> {{ r.label }} – {{ r.perms.length }} Rechte
                         </div>
                     </template>
                     <template v-else-if="p.kind === 'rank.new'">
@@ -93,10 +93,10 @@ const kindLabel: Record<string, string> = { 'faction.new': 'Neuer Job', 'rank.ne
                 </thead>
                 <tbody>
                     <tr v-for="l in log" :key="l.id">
-                        <td class="mono faint nowrap">{{ dateTime(l.at) }}</td>
+                        <td class="faint nowrap">{{ dateTime(l.at) }}</td>
                         <td><span class="chip" :class="{ accent: l.actorType === 'automation' }">{{ actorLabels[l.actorType] }}</span></td>
                         <td>{{ describeAction(l.action, l.data) }}</td>
-                        <td class="mono faint">{{ l.actor ?? '–' }}</td>
+                        <td class="faint">{{ l.actor ?? '–' }}</td>
                     </tr>
                 </tbody>
             </table>

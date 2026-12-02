@@ -23,108 +23,155 @@ const age = computed(() => {
     if (!d || isNaN(d.getTime())) return null;
     return Math.floor((Date.now() - d.getTime()) / (365.25 * 86400000));
 });
+const dob = computed(() => {
+    const d = c.value?.dateofbirth ? new Date(c.value.dateofbirth) : null;
+    return d && !isNaN(d.getTime()) ? d.toLocaleDateString('de-DE') : (c.value?.dateofbirth ?? '–');
+});
 const pinned = computed(() => session.prefs.pinned.some((p) => p.to === route.fullPath));
 function togglePin() {
     if (pinned.value) session.prefs.pinned = session.prefs.pinned.filter((p) => p.to !== route.fullPath);
     else session.prefs.pinned = [...session.prefs.pinned, { label: `${c.value.firstname} ${c.value.lastname}`, to: route.fullPath }].slice(-12);
 }
+function copy(t: string) {
+    navigator.clipboard?.writeText(t);
+}
 </script>
 
 <template>
     <div class="page">
-        <router-link to="/citizens" class="btn ghost sm back"><Icon name="back" :size="14" /> Bürger</router-link>
+        <router-link to="/citizens" class="btn ghost sm back"><Icon name="back" :size="14" /> Zurück zur Suche</router-link>
         <div v-if="error" class="error-box">{{ error }}</div>
         <template v-if="c">
-            <header class="hero">
-                <div class="avatar">{{ (c.firstname[0] ?? '') + (c.lastname[0] ?? '') }}</div>
-                <div class="who">
-                    <h1>{{ c.firstname }} {{ c.lastname }}</h1>
-                    <div class="meta muted">
-                        <span v-if="c.dateofbirth" class="mono">{{ c.dateofbirth }}</span>
-                        <span v-if="age != null">{{ age }} Jahre</span>
-                        <span v-if="c.sex">{{ c.sex === 'm' ? 'männlich' : 'weiblich' }}</span>
-                        <span v-if="c.height">{{ c.height }} cm</span>
-                        <span v-if="data.online" class="chip ok">im Spiel</span>
-                    </div>
+            <!-- Personalausweis-Optik: die Daten, die Beamte am häufigsten abgleichen, auf einen Blick -->
+            <header class="idcard">
+                <div class="photo">
+                    <span>{{ (c.firstname[0] ?? '') + (c.lastname[0] ?? '') }}</span>
                 </div>
-                <button class="btn sm" @click="togglePin"><Icon name="pin" :size="14" /> {{ pinned ? 'Gelöst' : 'Anheften' }}</button>
+                <div class="idbody">
+                    <div class="idtitle">
+                        <h1>{{ c.lastname }}, {{ c.firstname }}</h1>
+                        <span v-if="data.online" class="chip ok"><span class="dot ok" /> Im Spiel</span>
+                    </div>
+                    <dl class="idgrid">
+                        <div><dt>Geburtsdatum</dt><dd>{{ dob }}<span v-if="age != null" class="faint"> ({{ age }} Jahre)</span></dd></div>
+                        <div><dt>Geschlecht</dt><dd>{{ c.sex === 'm' ? 'männlich' : c.sex === 'f' ? 'weiblich' : '–' }}</dd></div>
+                        <div><dt>Größe</dt><dd>{{ c.height ? `${c.height} cm` : '–' }}</dd></div>
+                        <div><dt>Telefon</dt><dd>{{ c.phone ?? '–' }}</dd></div>
+                        <div><dt>Beruf</dt><dd>{{ c.job }}<span class="faint"> (Stufe {{ c.jobGrade }})</span></dd></div>
+                        <div>
+                            <dt>Kennung</dt>
+                            <dd class="ident" :title="c.identifier" @click="copy(c.identifier)">{{ c.identifier }}</dd>
+                        </div>
+                    </dl>
+                </div>
+                <div class="idactions">
+                    <button class="btn sm" @click="togglePin"><Icon name="pin" :size="14" /> {{ pinned ? 'Nicht mehr anheften' : 'Anheften' }}</button>
+                </div>
             </header>
 
-            <div class="cols">
+            <div class="sections">
                 <section>
-                    <h3 class="label">Stammdaten</h3>
-                    <dl class="kv">
-                        <dt>Telefon</dt>
-                        <dd class="mono">{{ c.phone ?? '–' }}</dd>
-                        <dt>Beruf</dt>
-                        <dd>{{ c.job }} <span class="faint mono">({{ c.jobGrade }})</span></dd>
-                        <dt>Kennung</dt>
-                        <dd class="mono faint">{{ c.identifier }}</dd>
-                    </dl>
-                </section>
-                <section>
-                    <h3 class="label">Lizenzen</h3>
-                    <div class="chips">
-                        <span v-for="l in data.licenses" :key="l.type" class="chip">{{ l.label }}</span>
-                        <span v-if="!data.licenses.length" class="faint">Keine</span>
+                    <div class="s-head">
+                        <h2>Lizenzen</h2>
+                        <span class="faint small">{{ data.licenses.length }}</span>
                     </div>
+                    <ul class="lic">
+                        <li v-for="l in data.licenses" :key="l.type"><Icon name="check" :size="14" />{{ l.label }}</li>
+                    </ul>
+                    <p v-if="!data.licenses.length" class="empty">Keine Lizenzen eingetragen.</p>
                 </section>
                 <section v-if="session.me?.perms.includes('vehicles.view')">
-                    <h3 class="label">Fahrzeuge</h3>
-                    <ul class="list">
+                    <div class="s-head">
+                        <h2>Fahrzeuge</h2>
+                        <span class="faint small">{{ data.vehicles.length }}</span>
+                    </div>
+                    <ul class="veh">
                         <li v-for="v in data.vehicles" :key="v.plate">
-                            <span class="plate mono">{{ v.plate }}</span>
-                            <span class="faint">{{ v.model ?? v.type }}</span>
+                            <router-link :to="`/vehicles?q=${encodeURIComponent(v.plate)}`"><span class="plate">{{ v.plate }}</span></router-link>
+                            <span class="muted">{{ v.type === 'car' ? 'PKW' : (v.type ?? '') }}</span>
+                            <span class="faint small">Modell {{ v.model ?? 'unbekannt' }}</span>
                         </li>
-                        <li v-if="!data.vehicles.length" class="faint">Keine</li>
                     </ul>
+                    <p v-if="!data.vehicles.length" class="empty">Keine Fahrzeuge auf diese Person zugelassen.</p>
                 </section>
             </div>
-            <p class="faint small note">Vermerke, Dokumente und Historie folgen mit dem Bürgerregister-Modul.</p>
+            <p class="faint small note">Vermerke, Akten und Verlauf kommen mit dem nächsten Ausbau des Bürgerregisters.</p>
         </template>
     </div>
 </template>
 
 <style scoped>
 .page {
-    padding: var(--s5) var(--s6) var(--s7);
-    max-width: 1000px;
+    max-width: 1080px;
 }
 .back {
     margin-bottom: var(--s4);
 }
-.hero {
-    display: flex;
-    align-items: center;
-    gap: var(--s4);
-    padding-bottom: var(--s5);
-    border-bottom: 1px solid var(--line);
-    margin-bottom: var(--s5);
+.idcard {
+    display: grid;
+    grid-template-columns: 112px 1fr auto;
+    gap: var(--s5);
+    padding: var(--s5);
+    border-radius: var(--r-lg);
+    background:
+        repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in oklab, var(--accent) 3%, transparent) 14px 15px),
+        linear-gradient(135deg, color-mix(in oklab, var(--accent) 10%, var(--surface)), var(--surface) 55%);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow);
+    margin-bottom: var(--s6);
 }
-.avatar {
-    width: 56px;
-    height: 56px;
-    border-radius: 14px;
+.photo {
+    width: 112px;
+    height: 136px;
+    border-radius: var(--r);
     display: grid;
     place-items: center;
-    font-weight: 600;
-    font-size: 18px;
-    background: var(--surface-2);
+    background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
     border: 1px solid var(--line-strong);
+    font: 600 30px var(--display);
+    color: var(--text-2);
 }
-.who {
-    flex: 1;
-}
-.meta {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    margin-top: 4px;
-    font-size: 13px;
-}
-.cols {
+.idbody {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--s4);
+    align-content: start;
+    min-width: 0;
+}
+.idtitle {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+}
+.idtitle h1 {
+    font-size: 24px;
+}
+.idgrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 24px;
+    margin: 0;
+}
+.idgrid dt {
+    font-size: 12px;
+    color: var(--text-3);
+    font-weight: 550;
+}
+.idgrid dd {
+    margin: 2px 0 0;
+    font-size: 14px;
+    font-weight: 550;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ident {
+    cursor: copy;
+    color: var(--text-2);
+    font-weight: 450 !important;
+}
+.sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: var(--s6);
 }
 section {
@@ -132,49 +179,58 @@ section {
     gap: var(--s3);
     align-content: start;
 }
-.kv {
-    display: grid;
-    grid-template-columns: 80px 1fr;
-    gap: 8px;
-    margin: 0;
-    font-size: 13px;
-}
-.kv dt {
-    color: var(--text-3);
-}
-.kv dd {
-    margin: 0;
-    word-break: break-all;
-}
-.chips {
+.s-head {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    align-items: baseline;
+    gap: 10px;
+    padding-bottom: var(--s2);
+    border-bottom: 1px solid var(--line-strong);
 }
-.list {
+.lic,
+.veh {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    gap: 8px;
-    font-size: 13px;
 }
-.list li {
+.lic li {
     display: flex;
-    gap: 10px;
     align-items: center;
+    gap: 10px;
+    height: 40px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
 }
-.plate {
-    padding: 2px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    font-weight: 500;
+.lic li :deep(svg) {
+    color: var(--ok);
+}
+.veh li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 46px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+}
+.empty {
+    margin: 0;
+    color: var(--text-3);
+    font-size: 13px;
 }
 .small {
     font-size: 12px;
 }
 .note {
     margin-top: var(--s6);
+}
+@media (max-width: 900px) {
+    .idcard {
+        grid-template-columns: 80px 1fr;
+    }
+    .idactions {
+        grid-column: 1 / -1;
+    }
+    .idgrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 </style>

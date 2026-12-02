@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Icon from '../components/Icon.vue';
+import RankBadge from '../components/RankBadge.vue';
 import { get, post } from '../lib/api';
 import { ago, describeAction } from '../lib/format';
 import { DEFAULT_WIDGETS, session } from '../lib/session';
@@ -18,33 +19,24 @@ onMounted(() => {
 });
 onUnmounted(() => clearInterval(timer));
 
+const firstName = computed(() => session.me?.citizen?.firstname ?? session.me?.account.username ?? '');
 const greeting = computed(() => {
     const h = new Date().getHours();
-    const name = session.me?.citizen?.firstname ?? session.me?.account.username ?? '';
-    return `${h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend'}, ${name}`;
+    return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend';
 });
 
 const WIDGETS: Record<string, { label: string; show: () => boolean }> = {
-    me: { label: 'Mein Status', show: () => !!session.me?.citizen },
-    faction: { label: 'Fraktion', show: () => !!data.value?.faction },
+    me: { label: 'Lage der Fraktion', show: () => !!data.value?.faction },
+    faction: { label: 'Wer ist im Dienst', show: () => (data.value?.faction?.roster?.length ?? 0) > 0 || !!data.value?.faction },
     proposals: { label: 'Zur Bestätigung', show: () => (data.value?.proposals?.length ?? 0) > 0 },
     staff: { label: 'Personalbewegungen', show: () => (data.value?.staffChanges?.length ?? 0) > 0 },
     automation: { label: 'Automatische Änderungen', show: () => !!session.me?.account.superadmin },
 };
-
-const active = computed(() => session.prefs.widgets.filter((w) => WIDGETS[w]?.show()));
+const on = (id: string) => session.prefs.widgets.includes(id) && WIDGETS[id]?.show();
 
 function toggleWidget(id: string) {
     const w = session.prefs.widgets;
     session.prefs.widgets = w.includes(id) ? w.filter((x) => x !== id) : [...w, id];
-}
-function move(id: string, dir: -1 | 1) {
-    const w = [...session.prefs.widgets];
-    const i = w.indexOf(id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= w.length) return;
-    [w[i], w[j]] = [w[j], w[i]];
-    session.prefs.widgets = w;
 }
 
 async function decide(id: number, accept: boolean) {
@@ -52,268 +44,406 @@ async function decide(id: number, accept: boolean) {
     await load();
 }
 
-const kindLabel: Record<string, string> = { hired: 'eingestellt', left: 'ausgetreten', promoted: 'befördert', demoted: 'degradiert' };
+const kindText: Record<string, string> = { hired: 'eingestellt', left: 'ausgetreten', promoted: 'befördert', demoted: 'zurückgestuft' };
+const kindIcon: Record<string, string> = { hired: 'plus', left: 'x', promoted: 'chevron', demoted: 'chevron' };
+
+// Dienststärke als Balken: Anteil im Dienst / online / offline
+const strength = computed(() => {
+    const f = data.value?.faction;
+    if (!f || !f.members) return { duty: 0, online: 0 };
+    return { duty: (f.onDuty / f.members) * 100, online: ((f.online - f.onDuty) / f.members) * 100 };
+});
 </script>
 
 <template>
-    <div class="page">
-        <header class="head">
-            <div>
-                <div class="label">{{ new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) }}</div>
-                <h1>{{ greeting }}</h1>
+    <div class="page dash">
+        <section class="hello">
+            <div class="hello-text">
+                <h1>{{ greeting }}, {{ firstName }}</h1>
+                <p class="muted">
+                    <template v-if="data?.server.connected">{{ data.server.name ?? 'Spielserver' }} ist verbunden, {{ data.server.players }} {{ data.server.players === 1 ? 'Person' : 'Personen' }} im Spiel.</template>
+                    <template v-else-if="data">Der Spielserver meldet sich gerade nicht. Live-Daten fehlen, alles andere funktioniert.</template>
+                </p>
             </div>
-            <div class="head-r">
-                <span v-if="data" class="srv" :title="data.server.name ?? ''">
-                    <span class="dot" :class="data.server.connected ? 'ok' : 'bad'" />
-                    {{ data.server.connected ? `${data.server.players} Spieler online` : 'Spielserver nicht verbunden' }}
-                </span>
-                <button class="btn ghost sm" @click="editing = !editing">{{ editing ? 'Fertig' : 'Anpassen' }}</button>
-            </div>
-        </header>
+            <button class="btn ghost sm" @click="editing = !editing"><Icon name="settings" :size="15" /> {{ editing ? 'Fertig' : 'Startseite anpassen' }}</button>
+        </section>
 
-        <div v-if="editing" class="editor panel">
-            <div class="label">Widgets</div>
-            <div class="wlist">
-                <div v-for="id in [...session.prefs.widgets, ...DEFAULT_WIDGETS.filter((d) => !session.prefs.widgets.includes(d))]" :key="id" class="witem">
-                    <input type="checkbox" class="switch" :checked="session.prefs.widgets.includes(id)" @change="toggleWidget(id)" />
-                    <span>{{ WIDGETS[id]?.label ?? id }}</span>
-                    <span class="spacer" />
-                    <button class="btn ghost sm" :disabled="!session.prefs.widgets.includes(id)" @click="move(id, -1)">↑</button>
-                    <button class="btn ghost sm" :disabled="!session.prefs.widgets.includes(id)" @click="move(id, 1)">↓</button>
+        <div v-if="editing" class="editor">
+            <label v-for="id in DEFAULT_WIDGETS" :key="id" class="wtoggle">
+                <input type="checkbox" class="switch" :checked="session.prefs.widgets.includes(id)" @change="toggleWidget(id)" />
+                {{ WIDGETS[id]?.label }}
+            </label>
+        </div>
+
+        <div v-if="!data" class="faint">Lade Lage…</div>
+        <template v-else>
+            <!-- Lage der Fraktion: das eine große Element der Startseite -->
+            <section v-if="on('me')" class="situation" :style="{ '--fc': data.faction.color }">
+                <div class="sit-head">
+                    <div>
+                        <div class="sit-faction">{{ data.faction.label }}</div>
+                        <div class="faint small">{{ data.faction.members }} Mitglieder</div>
+                    </div>
+                    <router-link v-if="session.me?.perms.includes('staff.view')" to="/staff" class="btn sm">Personal öffnen</router-link>
+                </div>
+                <div class="sit-numbers">
+                    <div class="num duty">
+                        <span class="n display">{{ data.faction.onDuty }}</span>
+                        <span>im Dienst</span>
+                    </div>
+                    <div class="num">
+                        <span class="n display">{{ data.faction.online - data.faction.onDuty }}</span>
+                        <span>online, außer Dienst</span>
+                    </div>
+                    <div class="num">
+                        <span class="n display">{{ data.faction.members - data.faction.online }}</span>
+                        <span>nicht im Spiel</span>
+                    </div>
+                </div>
+                <div class="strength" :title="`${data.faction.onDuty} von ${data.faction.members} im Dienst`">
+                    <div class="s-duty" :style="{ width: strength.duty + '%' }" />
+                    <div class="s-online" :style="{ width: strength.online + '%' }" />
+                </div>
+                <div class="me-line">
+                    <span class="dot" :class="data.me.onDuty ? 'ok' : data.me.online ? 'warn' : ''" />
+                    <span>Du bist {{ data.me.onDuty ? 'im Dienst' : data.me.online ? 'im Spiel, aber außer Dienst' : 'gerade nicht im Spiel' }}</span>
+                    <template v-if="data.me.rank"><span class="faint">als</span> {{ data.me.rank.label }}</template>
+                </div>
+            </section>
+
+            <div class="cols">
+                <div class="col">
+                    <section v-if="on('proposals')" class="block attention">
+                        <div class="b-head">
+                            <h2>Wartet auf deine Bestätigung</h2>
+                            <router-link to="/automation" class="btn ghost sm">Alle {{ data.proposals.length }}</router-link>
+                        </div>
+                        <ul class="rows">
+                            <li v-for="p in data.proposals.slice(0, 5)" :key="p.id">
+                                <span class="mark-ember" />
+                                <span class="grow">{{ p.title }}</span>
+                                <button class="btn ghost sm" @click="decide(p.id, false)">Ablehnen</button>
+                                <button class="btn primary sm" @click="decide(p.id, true)">Übernehmen</button>
+                            </li>
+                        </ul>
+                    </section>
+
+                    <section v-if="on('faction')" class="block">
+                        <div class="b-head">
+                            <h2>Gerade im Spiel</h2>
+                            <span class="faint small">aktualisiert alle 15 Sekunden</span>
+                        </div>
+                        <ul v-if="data.faction?.roster?.length" class="roster">
+                            <li v-for="r in data.faction.roster" :key="r.identifier">
+                                <RankBadge :grade="r.grade" :max="data.faction.maxGrade" :color="data.faction.color" :size="16" />
+                                <router-link :to="`/citizens/${encodeURIComponent(r.identifier)}`" class="grow name">{{ r.name }}</router-link>
+                                <span class="muted rank">{{ r.rank }}</span>
+                                <span class="state" :class="{ duty: r.onDuty }"><span class="dot" :class="r.onDuty ? 'ok' : 'warn'" />{{ r.onDuty ? (r.inVehicle ? 'Im Dienst, im Fahrzeug' : 'Im Dienst') : 'Außer Dienst' }}</span>
+                            </li>
+                        </ul>
+                        <p v-else class="empty">Aus deiner Fraktion ist gerade niemand im Spiel.</p>
+                    </section>
+                </div>
+
+                <div class="col side">
+                    <section v-if="on('staff')" class="block">
+                        <div class="b-head"><h2>Personalbewegungen</h2></div>
+                        <ol class="timeline">
+                            <li v-for="(c, i) in data.staffChanges" :key="i" :class="c.kind">
+                                <span class="t-icon"><Icon :name="kindIcon[c.kind] ?? 'plus'" :size="12" /></span>
+                                <div>
+                                    <div>
+                                        <strong>{{ c.name }}</strong> {{ kindText[c.kind] ?? c.kind }}
+                                    </div>
+                                    <div class="faint small">
+                                        <template v-if="c.kind === 'promoted' || c.kind === 'demoted'">Stufe {{ c.oldGrade }} auf {{ c.newGrade }}, </template>{{ ago(c.at) }}
+                                    </div>
+                                </div>
+                            </li>
+                        </ol>
+                    </section>
+
+                    <section v-if="on('automation')" class="block">
+                        <div class="b-head">
+                            <h2>Von VantPad erledigt</h2>
+                            <router-link to="/automation" class="btn ghost sm">Protokoll</router-link>
+                        </div>
+                        <ol class="timeline auto">
+                            <li v-for="a in data.automation" :key="a.id">
+                                <span class="t-icon"><Icon name="bolt" :size="12" /></span>
+                                <div>
+                                    <div>{{ describeAction(a.action, a.data) }}</div>
+                                    <div class="faint small">{{ ago(a.at) }}</div>
+                                </div>
+                            </li>
+                        </ol>
+                        <p v-if="!data.automation.length" class="empty">Noch keine automatischen Änderungen.</p>
+                    </section>
                 </div>
             </div>
-        </div>
-
-        <div v-if="!data" class="faint">Lade…</div>
-        <div v-else class="grid">
-            <template v-for="w in active" :key="w">
-                <!-- Mein Status -->
-                <section v-if="w === 'me'" class="tile me">
-                    <div class="t-head"><h2>Mein Status</h2></div>
-                    <div class="status-line">
-                        <span class="dot" :class="data.me.onDuty ? 'ok' : ''" />
-                        <strong>{{ data.me.onDuty ? 'Im Dienst' : data.me.online ? 'Außer Dienst' : 'Nicht im Spiel' }}</strong>
-                    </div>
-                    <dl class="kv">
-                        <dt>Rang</dt>
-                        <dd>{{ data.me.rank?.label ?? '–' }}</dd>
-                        <dt>Charakter</dt>
-                        <dd>{{ data.me.citizen.firstname }} {{ data.me.citizen.lastname }}</dd>
-                    </dl>
-                </section>
-
-                <!-- Fraktion -->
-                <section v-else-if="w === 'faction'" class="tile faction" :style="{ '--fc': data.faction.color }">
-                    <div class="t-head">
-                        <h2>{{ data.faction.label }}</h2>
-                        <router-link v-if="session.me?.perms.includes('staff.view')" to="/staff" class="btn ghost sm">Personal <Icon name="chevron" :size="14" /></router-link>
-                    </div>
-                    <div class="stats">
-                        <div>
-                            <div class="big">{{ data.faction.onDuty }}</div>
-                            <div class="faint">im Dienst</div>
-                        </div>
-                        <div>
-                            <div class="big">{{ data.faction.online }}</div>
-                            <div class="faint">online</div>
-                        </div>
-                        <div>
-                            <div class="big">{{ data.faction.members }}</div>
-                            <div class="faint">Mitglieder</div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Vorschläge -->
-                <section v-else-if="w === 'proposals'" class="tile wide">
-                    <div class="t-head">
-                        <h2>Zur Bestätigung <span class="chip warn">{{ data.proposals.length }}</span></h2>
-                        <router-link to="/automation" class="btn ghost sm">Alle <Icon name="chevron" :size="14" /></router-link>
-                    </div>
-                    <ul class="rows">
-                        <li v-for="p in data.proposals.slice(0, 5)" :key="p.id">
-                            <Icon name="bolt" :size="16" class="faint" />
-                            <span class="grow">{{ p.title }}</span>
-                            <button class="btn sm" @click="decide(p.id, false)">Ablehnen</button>
-                            <button class="btn primary sm" @click="decide(p.id, true)">Übernehmen</button>
-                        </li>
-                    </ul>
-                </section>
-
-                <!-- Personal -->
-                <section v-else-if="w === 'staff'" class="tile">
-                    <div class="t-head"><h2>Personalbewegungen</h2></div>
-                    <ul class="rows compact">
-                        <li v-for="(c, i) in data.staffChanges" :key="i">
-                            <span class="grow">
-                                <strong>{{ c.name }}</strong>&nbsp;<span class="muted">{{ kindLabel[c.kind] ?? c.kind }}</span>
-                                <span v-if="c.kind === 'promoted' || c.kind === 'demoted'" class="faint mono">&nbsp;{{ c.oldGrade }} → {{ c.newGrade }}</span>
-                            </span>
-                            <span class="faint small">{{ ago(c.at) }}</span>
-                        </li>
-                    </ul>
-                </section>
-
-                <!-- Automatik -->
-                <section v-else-if="w === 'automation'" class="tile">
-                    <div class="t-head">
-                        <h2>Automatische Änderungen</h2>
-                        <router-link to="/automation" class="btn ghost sm">Protokoll <Icon name="chevron" :size="14" /></router-link>
-                    </div>
-                    <ul class="rows compact">
-                        <li v-for="a in data.automation" :key="a.id">
-                            <span class="grow">{{ describeAction(a.action, a.data) }}</span>
-                            <span class="faint small">{{ ago(a.at) }}</span>
-                        </li>
-                        <li v-if="!data.automation.length" class="faint">Noch nichts automatisch geändert.</li>
-                    </ul>
-                </section>
-            </template>
-
-            <section v-if="!active.length" class="tile wide empty">
-                <p class="muted">Keine Widgets aktiv. Über „Anpassen“ kannst du welche einblenden.</p>
-            </section>
-        </div>
+        </template>
     </div>
 </template>
 
 <style scoped>
-.page {
-    padding: var(--s6) var(--s6) var(--s7);
-    max-width: 1200px;
+.dash {
+    display: grid;
+    gap: var(--s5);
+    align-content: start;
 }
-.head {
+.hello {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    margin-bottom: var(--s5);
+    gap: var(--s4);
 }
-.head h1 {
-    font-size: 22px;
-    margin-top: 4px;
+.hello h1 {
+    font-size: 26px;
 }
-.head-r {
-    display: flex;
-    gap: var(--s3);
-    align-items: center;
-}
-.srv {
-    display: inline-flex;
-    gap: 8px;
-    align-items: center;
-    font-size: 12.5px;
-    color: var(--text-2);
+.hello p {
+    margin: 6px 0 0;
+    font-size: 14px;
 }
 .editor {
-    padding: var(--s4);
-    margin-bottom: var(--s5);
-    display: grid;
-    gap: var(--s3);
-}
-.wlist {
-    display: grid;
-    gap: 4px;
-}
-.witem {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 13px;
-}
-.spacer {
-    flex: 1;
-}
-.grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: var(--s4);
-}
-.tile {
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s5);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    padding: var(--s4) var(--s5) var(--s5);
-    display: grid;
-    gap: var(--s4);
-    align-content: start;
 }
-.tile.wide {
-    grid-column: 1 / -1;
-}
-.t-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 28px;
-}
-.t-head h2 {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-}
-.status-line {
+.wtoggle {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 16px;
-}
-.kv {
-    display: grid;
-    grid-template-columns: 90px 1fr;
-    gap: 6px;
-    margin: 0;
     font-size: 13px;
+    cursor: pointer;
 }
-.kv dt {
-    color: var(--text-3);
-}
-.kv dd {
-    margin: 0;
-}
-.faction {
-    --fc: var(--accent);
-    border-top: 2px solid var(--fc);
-}
-.stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+.small {
     font-size: 12px;
 }
-.big {
-    font-size: 26px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
+
+/* Lage */
+.situation {
+    --fc: var(--accent);
+    position: relative;
+    display: grid;
+    gap: var(--s4);
+    padding: var(--s5) var(--s6) var(--s4);
+    border-radius: var(--r-lg);
+    background:
+        radial-gradient(600px 200px at 0% 0%, color-mix(in oklab, var(--fc) 18%, transparent), transparent 70%),
+        var(--surface);
+    border: 1px solid color-mix(in oklab, var(--fc) 20%, var(--line));
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+.situation::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--fc);
+}
+.sit-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+.sit-faction {
+    font: 600 17px var(--display);
+}
+.sit-numbers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s5);
+}
+.num {
+    display: grid;
+    gap: 2px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+.num .n {
+    font-size: 40px;
+    line-height: 1;
+    font-weight: 600;
+    color: var(--text);
+}
+.num.duty .n {
+    color: var(--ok);
+}
+.strength {
+    display: flex;
+    height: 6px;
+    border-radius: 6px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.s-duty {
+    background: var(--ok);
+    transition: width 0.6s var(--ease);
+}
+.s-online {
+    background: color-mix(in oklab, var(--warn) 70%, transparent);
+    transition: width 0.6s var(--ease);
+}
+.me-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
+}
+
+/* Spalten */
+.cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+    gap: var(--s6);
+    align-items: start;
+}
+.col {
+    display: grid;
+    gap: var(--s6);
+}
+.block {
+    display: grid;
+    gap: var(--s3);
+}
+.b-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 28px;
+    padding-bottom: var(--s2);
+    border-bottom: 1px solid var(--line-strong);
 }
 .rows {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
 }
 .rows li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    border-top: 1px solid var(--line);
-    font-size: 13px;
+    gap: 12px;
+    min-height: 48px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
 }
-.rows li:first-child {
-    border-top: 0;
-}
-.rows.compact li {
-    min-height: 36px;
+.mark-ember {
+    width: 3px;
+    height: 20px;
+    border-radius: 2px;
+    background: var(--ember);
+    flex: none;
 }
 .grow {
     flex: 1;
     min-width: 0;
 }
-.small {
-    font-size: 12px;
+.roster {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.roster li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 42px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+}
+.roster .name {
+    font-weight: 600;
+}
+.roster .name:hover {
+    color: var(--accent-2);
+}
+.rank {
+    width: 150px;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 170px;
+    color: var(--text-2);
+    font-size: 12.5px;
+}
+.state.duty {
+    color: var(--text);
+}
+.timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    position: relative;
+}
+.timeline li {
+    display: grid;
+    grid-template-columns: 22px 1fr;
+    gap: 10px;
+    padding: 8px 0;
+    font-size: 13px;
+    position: relative;
+}
+.timeline li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 30px;
+    bottom: -6px;
+    width: 1px;
+    background: var(--line-strong);
+}
+.t-icon {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    color: var(--text-2);
+}
+.timeline li.hired .t-icon {
+    color: var(--ok);
+    border-color: color-mix(in oklab, var(--ok) 40%, transparent);
+}
+.timeline li.left .t-icon {
+    color: var(--bad);
+}
+.timeline li.promoted .t-icon {
+    color: var(--accent-2);
+    transform: rotate(-90deg);
+}
+.timeline li.demoted .t-icon {
+    color: var(--warn);
+    transform: rotate(90deg);
+}
+.timeline.auto .t-icon {
+    color: var(--accent-2);
 }
 .empty {
-    text-align: center;
+    margin: 0;
+    padding: var(--s3) 0;
+    color: var(--text-3);
+    font-size: 13px;
+}
+@media (max-width: 1100px) {
+    .cols {
+        grid-template-columns: 1fr;
+    }
 }
 </style>

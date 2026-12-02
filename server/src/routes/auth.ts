@@ -59,11 +59,18 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
         const [prefRows] = await pool.query<Row[]>('SELECT prefs FROM vp_accounts WHERE id = ?', [session.accountId]);
         const prefs = prefRows[0]?.prefs ? (typeof prefRows[0].prefs === 'string' ? JSON.parse(prefRows[0].prefs) : prefRows[0].prefs) : {};
         const characters = session.license && ctx.adapter ? await ctx.adapter.charactersOf(session.license) : [];
+        let maxGrade = 0;
+        if (access.faction) {
+            const [mg] = await pool.query<Row[]>('SELECT MAX(grade) AS m FROM vp_ranks WHERE faction_id = ?', [access.faction.id]);
+            maxGrade = Number(mg[0]?.m ?? 0);
+        }
+        const online = access.identifier ? ctx.fivem.players.get(access.identifier) : undefined;
         return {
             account: { id: session.accountId, username: session.username, superadmin: session.superadmin, ingame: session.ingame },
             citizen: access.citizen,
             faction: access.faction,
-            rank: access.rank,
+            rank: access.rank ? { ...access.rank, maxGrade } : null,
+            presence: { online: !!online, onDuty: online?.onDuty ?? false },
             perms: [...access.perms],
             modules: access.superadmin && !access.faction ? MODULES.map((m) => m.id) : (access.faction?.modules ?? []),
             characters: session.ingame ? [] : characters,
