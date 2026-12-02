@@ -1,0 +1,49 @@
+import { createApp } from 'vue';
+import { createRouter, createWebHistory } from 'vue-router';
+import App from './App.vue';
+import { auth } from './lib/api';
+import { applyPrefs, loadMe, session } from './lib/session';
+import './styles/base.css';
+
+const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+        { path: '/setup', component: () => import('./pages/Setup.vue'), meta: { bare: true } },
+        { path: '/login', component: () => import('./pages/Login.vue'), meta: { bare: true } },
+        { path: '/ingame', component: () => import('./pages/Ingame.vue'), meta: { bare: true } },
+        { path: '/', component: () => import('./pages/Dashboard.vue') },
+        { path: '/citizens', component: () => import('./pages/Citizens.vue') },
+        { path: '/citizens/:id', component: () => import('./pages/CitizenProfile.vue') },
+        { path: '/vehicles', component: () => import('./pages/Vehicles.vue') },
+        { path: '/staff', component: () => import('./pages/Staff.vue') },
+        { path: '/factions', component: () => import('./pages/Factions.vue') },
+        { path: '/factions/:id', component: () => import('./pages/FactionDetail.vue') },
+        { path: '/automation', component: () => import('./pages/Automation.vue') },
+        { path: '/settings', component: () => import('./pages/Settings.vue') },
+        { path: '/:rest(.*)', redirect: '/' },
+    ],
+});
+
+let setupChecked = false;
+router.beforeEach(async (to) => {
+    if (!setupChecked) {
+        setupChecked = true;
+        const h = await fetch('/api/health')
+            .then((r) => r.json())
+            .catch(() => null);
+        if (h && !h.setupComplete && to.path !== '/setup') return '/setup';
+    }
+    if (to.meta.bare) return true;
+    if (!session.loaded) await loadMe();
+    if (!session.me) return { path: '/login', query: { next: to.fullPath } };
+    return true;
+});
+
+window.addEventListener('vantpad:logout', () => {
+    session.me = null;
+    router.push('/login');
+});
+
+applyPrefs(session.prefs);
+void auth;
+createApp(App).use(router).mount('#app');

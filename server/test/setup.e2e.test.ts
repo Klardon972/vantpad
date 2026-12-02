@@ -183,6 +183,21 @@ describe.each([
         expect(actions).toContain('faction.settings_changed');
     });
 
+    it('Register: Suche nach Namen und Kennzeichen (auch ohne Leerzeichen)', async () => {
+        const login = await call('POST', '/api/auth/login', { username: 'admin', password: 'geheim123' });
+        const auth = { authorization: `Bearer ${login.body.token}` };
+        const name = fw === 'esx' ? 'hoff' : 'vog';
+        const c = await call('GET', `/api/citizens?q=${name}`, undefined, auth);
+        expect(c.body).toHaveLength(1);
+        const plate = fw === 'esx' ? 'ls40' : 'anna9';
+        const v = await call('GET', `/api/vehicles?q=${plate}`, undefined, auth);
+        expect(v.body).toHaveLength(1);
+        expect(v.body[0].ownerName).toBeTruthy();
+        const p = await call('GET', `/api/citizens/${encodeURIComponent(v.body[0].owner)}`, undefined, auth);
+        expect(p.body.vehicles.length).toBeGreaterThan(0);
+        expect(p.body.licenses.length).toBeGreaterThan(0);
+    });
+
     it('erkennt neue Ränge und Jobs als Vorschlag, Beförderungen automatisch', async () => {
         const conn = await mysql.createConnection({ ...DB, database: db });
         if (fw === 'esx') {

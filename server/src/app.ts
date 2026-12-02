@@ -10,6 +10,7 @@ import { authRoutes } from './routes/auth.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { factionRoutes } from './routes/factions.js';
 import { fivemRoutes } from './routes/fivem.js';
+import { registryRoutes } from './routes/registry.js';
 import { setupRoutes } from './routes/setup.js';
 
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDist?: string } = {}) {
@@ -38,11 +39,13 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     authRoutes(app, ctx);
     factionRoutes(app, ctx);
     dashboardRoutes(app, ctx);
+    registryRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 
-    const dist = opts.webDist ?? resolve('../web/dist');
+    const dist = opts.webDist ?? process.env.VANTPAD_WEB ?? resolve(import.meta.dirname, '../../web/dist');
     if (existsSync(dist)) {
-        await app.register(fastifyStatic, { root: dist, wildcard: false });
+        // wildcard: true prüft Dateien bei jeder Anfrage, damit ein neuer Build ohne Neustart greift
+        await app.register(fastifyStatic, { root: dist, wildcard: true });
         // Single-Page-App: alle unbekannten Nicht-API-Pfade liefern index.html
         app.setNotFoundHandler((req, reply) => {
             if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Nicht gefunden.' });

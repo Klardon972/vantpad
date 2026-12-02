@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vantpad",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/demo-server.mjs"],
+      "port": 8420
+    }
+  ]
+}

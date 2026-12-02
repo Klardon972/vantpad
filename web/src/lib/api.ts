@@ -1,0 +1,47 @@
+const TOKEN_KEY = 'vantpad.token';
+
+export class ApiError extends Error {
+    constructor(
+        public status: number,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+export const auth = {
+    get token() {
+        return localStorage.getItem(TOKEN_KEY);
+    },
+    set(token: string | null) {
+        if (token) localStorage.setItem(TOKEN_KEY, token);
+        else localStorage.removeItem(TOKEN_KEY);
+    },
+};
+
+export async function api<T = any>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+    const h: Record<string, string> = { ...headers };
+    if (body !== undefined) h['content-type'] = 'application/json';
+    if (auth.token) h.authorization = `Bearer ${auth.token}`;
+    let res: Response;
+    try {
+        res = await fetch(url, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+    } catch {
+        throw new ApiError(0, 'VantPad-Server nicht erreichbar.');
+    }
+    const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    if (!res.ok) {
+        if (res.status === 401 && !url.startsWith('/api/setup')) {
+            auth.set(null);
+            window.dispatchEvent(new Event('vantpad:logout'));
+        }
+        throw new ApiError(res.status, data?.error ?? `Fehler ${res.status}`);
+    }
+    return data as T;
+}
+
+export const get = <T = any>(url: string) => api<T>('GET', url);
+export const post = <T = any>(url: string, body?: unknown) => api<T>('POST', url, body ?? {});
+export const put = <T = any>(url: string, body: unknown) => api<T>('PUT', url, body);
+export const patch = <T = any>(url: string, body: unknown) => api<T>('PATCH', url, body);
+export const del = <T = any>(url: string) => api<T>('DELETE', url);

@@ -98,8 +98,8 @@ export function createQbAdapter(pool: Pool, cols: Map<string, Set<string>>, five
 
         async searchVehicles(q, limit): Promise<Vehicle[]> {
             if (!hasVehicles) return [];
-            const [rows] = await pool.query<Row[]>('SELECT plate, citizenid, vehicle FROM player_vehicles WHERE plate LIKE ? OR citizenid = ? LIMIT ?', [
-                like(q.trim()),
+            const [rows] = await pool.query<Row[]>("SELECT plate, citizenid, vehicle FROM player_vehicles WHERE REPLACE(plate, ' ', '') LIKE ? OR citizenid = ? LIMIT ?", [
+                like(q.replace(/\s+/g, '')),
                 q.trim(),
                 limit,
             ]);

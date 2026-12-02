@@ -12,7 +12,7 @@ export type Pool = mysql.Pool;
 export type Row = mysql.RowDataPacket;
 
 export function createPool(cfg: DbConfig): Pool {
-    return mysql.createPool({
+    const pool = mysql.createPool({
         host: cfg.host,
         port: cfg.port,
         user: cfg.user,
@@ -23,6 +23,9 @@ export function createPool(cfg: DbConfig): Pool {
         supportBigNumbers: true,
         timezone: 'Z',
     });
+    // Sitzung auf UTC stellen, sonst verschieben sich TIMESTAMP-Werte um die Zeitzone des DB-Servers
+    (pool as any).pool.on('connection', (conn: any) => conn.query("SET time_zone = '+00:00'"));
+    return pool;
 }
 
 /** Testet eine Verbindung und liefert eine verständliche Fehlermeldung statt eines Stacktraces. */

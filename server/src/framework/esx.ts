@@ -82,9 +82,11 @@ export function createEsxAdapter(pool: Pool, cols: Map<string, Set<string>>): Fr
 
         async searchVehicles(q, limit): Promise<Vehicle[]> {
             if (!cols.has('owned_vehicles')) return [];
+            // Leerzeichen ignorieren: "ls40" findet "LS 4021"
+            const compact = q.replace(/\s+/g, '');
             const [rows] = await pool.query<Row[]>(
-                'SELECT plate, owner, vehicle, type FROM owned_vehicles WHERE plate LIKE ? OR owner = ? LIMIT ?',
-                [like(q.trim()), q.trim(), limit],
+                "SELECT plate, owner, vehicle, type FROM owned_vehicles WHERE REPLACE(plate, ' ', '') LIKE ? OR owner = ? ORDER BY plate LIKE ? DESC LIMIT ?",
+                [like(compact), q.trim(), `${q.trim()}%`, limit],
             );
             return rows.map(esxVehicle);
         },

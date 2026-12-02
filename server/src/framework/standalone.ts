@@ -56,7 +56,7 @@ export function createStandaloneAdapter(pool: Pool, fivemJobs: () => FrameworkJo
             return rows.map(toCitizen);
         },
         async searchVehicles(q, limit) {
-            const [rows] = await pool.query<Row[]>('SELECT * FROM vp_vehicles WHERE plate LIKE ? OR owner = ? LIMIT ?', [like(q.trim()), q.trim(), limit]);
+            const [rows] = await pool.query<Row[]>("SELECT * FROM vp_vehicles WHERE REPLACE(plate, ' ', '') LIKE ? OR owner = ? LIMIT ?", [like(q.replace(/\s+/g, '')), q.trim(), limit]);
             return rows.map((r) => ({ plate: r.plate, owner: r.owner, model: r.model, type: r.type }));
         },
         async vehiclesOf(identifier) {
