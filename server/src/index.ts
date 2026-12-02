@@ -21,6 +21,9 @@ async function main() {
         }
     }
 
+    // Offene Dienstzeiten aus der Zeit vor dem Neustart abschließen
+    if (ctx.pool && ctx.config.setupComplete) await ctx.timeclock.watchdog(0).catch(() => {});
+
     const app = await buildApp(ctx, { logger: process.env.VANTPAD_DEBUG === '1' });
     await app.listen({ port: ctx.config.port, host: '0.0.0.0' });
 
@@ -50,6 +53,7 @@ async function main() {
         try {
             await runDocumentWorkflows(ctx.pool);
             await runCitizenWorkflows(ctx.pool);
+            await ctx.timeclock.watchdog();
         } catch (e) {
             console.error('[VantPad] Dokument-Abläufe fehlgeschlagen:', (e as Error).message);
         }

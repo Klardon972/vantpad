@@ -75,6 +75,7 @@ export function factionRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         if (!sets.length) return { ok: true };
         await pool.query(`UPDATE vp_factions SET ${sets.join(', ')} WHERE id = ?`, [...vals, id]);
+        ctx.timeclock.invalidateFactions();
         await audit(pool, { actor: actorOf(session), actorType: 'user', action: 'faction.settings_changed', targetType: 'faction', targetId: id, factionId: id, data: body });
         return { ok: true };
     });

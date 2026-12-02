@@ -14,6 +14,7 @@ import { factionRoutes } from './routes/factions.js';
 import { fivemRoutes } from './routes/fivem.js';
 import { registryRoutes } from './routes/registry.js';
 import { setupRoutes } from './routes/setup.js';
+import { timeclockRoutes } from './routes/timeclock.js';
 
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDist?: string } = {}) {
     const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 2 * 1024 * 1024, trustProxy: true });
@@ -44,6 +45,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     registryRoutes(app, ctx);
     citizenFileRoutes(app, ctx);
     documentRoutes(app, ctx);
+    timeclockRoutes(app, ctx);
     notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 

@@ -91,6 +91,7 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         const next = new Map<string, (typeof players)[number] & { updatedAt: number }>();
         for (const p of players) next.set(p.identifier, { ...p, updatedAt: now });
         ctx.fivem.players = next;
+        await ctx.timeclock.sync();
         onPlayers();
         return { ok: true };
     });
@@ -121,6 +122,7 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         } else if (ev.type === 'dropped') {
             ctx.fivem.players.delete(ev.identifier);
         }
+        await ctx.timeclock.sync();
         onPlayers();
         return { ok: true };
     });

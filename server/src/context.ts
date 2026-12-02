@@ -5,6 +5,7 @@ import { createEsxAdapter } from './framework/esx.js';
 import { createQbAdapter } from './framework/qbcore.js';
 import { createStandaloneAdapter } from './framework/standalone.js';
 import type { FrameworkAdapter, FrameworkId, FrameworkJob } from './framework/types.js';
+import { Timeclock } from './core/timeclock.js';
 
 /** Live-Zustand, den die FiveM-Resource meldet (nicht persistent). */
 export interface FivemState {
@@ -49,8 +50,11 @@ export class AppContext {
         players: new Map(),
     };
 
+    timeclock: Timeclock;
+
     constructor() {
         this.config = loadConfig();
+        this.timeclock = new Timeclock(this);
     }
 
     saveConfig() {

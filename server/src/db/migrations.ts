@@ -413,6 +413,27 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 4,
+        name: 'dienstzeiten',
+        up: [
+            `CREATE TABLE IF NOT EXISTS vp_timeclock (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ended_at TIMESTAMP NULL,
+                last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                source ENUM('auto','manual') NOT NULL DEFAULT 'auto',
+                end_reason VARCHAR(32) NULL,
+                note VARCHAR(255) NULL,
+                created_by VARCHAR(120) NULL,
+                KEY idx_open (ended_at),
+                KEY idx_person (faction_id, identifier, started_at),
+                KEY idx_faction (faction_id, started_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

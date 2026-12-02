@@ -355,3 +355,88 @@ describe('Bürgerakte', () => {
         expect((await lena('GET', `/api/vehicles/${encodeURIComponent('MIA 2000')}/activity`)).body.map((a: any) => a.type)).toEqual(['note_added', 'wanted_set']);
     });
 });
+
+describe('Dienstzeiten', () => {
+    const sv = () => ({ 'x-vantpad-token': ctx.config.serverToken });
+    const player = (id: string, job: string, grade: number, onDuty: boolean, source = 1) => ({
+        source,
+        license: `license:${id}`,
+        identifier: `char1:${id}`,
+        name: id,
+        job,
+        grade,
+        onDuty,
+        x: 0,
+        y: 0,
+        z: 0,
+        heading: 0,
+        inVehicle: false,
+        hidden: false,
+    });
+
+    it('erfasst Dienst automatisch aus dem Spielerstand und beendet ihn bei Dienstende', async () => {
+        await call('POST', '/api/fivem/players', { players: [player('bbbb2222', 'police', 1, true), player('dddd4444', 'mechanic', 0, true, 2)] }, sv());
+        const [open] = await ctx.pool.query('SELECT identifier, faction_id FROM vp_timeclock WHERE ended_at IS NULL');
+        expect(open.map((r: any) => r.identifier).sort()).toEqual(['char1:bbbb2222', 'char1:dddd4444']);
+        // Gleicher Stand erneut → keine Doppeleinträge
+        await call('POST', '/api/fivem/players', { players: [player('bbbb2222', 'police', 1, true), player('dddd4444', 'mechanic', 0, true, 2)] }, sv());
+        expect((await ctx.pool.query('SELECT COUNT(*) AS n FROM vp_timeclock'))[0][0].n).toBe(2);
+
+        // Dienst künstlich 2 Stunden alt machen, dann Dienstende
+        await ctx.pool.query("UPDATE vp_timeclock SET started_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 HOUR) WHERE identifier = 'char1:bbbb2222'");
+        await call('POST', '/api/fivem/event', { type: 'duty', identifier: 'char1:bbbb2222', job: 'police', onDuty: false }, sv());
+        const [rows] = await ctx.pool.query("SELECT end_reason, TIMESTAMPDIFF(MINUTE, started_at, ended_at) AS m FROM vp_timeclock WHERE identifier = 'char1:bbbb2222'");
+        expect(rows[0].end_reason).toBe('off_duty');
+        expect(rows[0].m).toBeGreaterThanOrEqual(119);
+
+        // Kurzer Dienst (< 1 Minute) wird verworfen
+        await call('POST', '/api/fivem/event', { type: 'dropped', identifier: 'char1:dddd4444' }, sv());
+        expect((await ctx.pool.query("SELECT COUNT(*) AS n FROM vp_timeclock WHERE identifier = 'char1:dddd4444'"))[0][0].n).toBe(0);
+    });
+
+    it('Wächter schließt offene Dienste, wenn der Spielserver verstummt', async () => {
+        await call('POST', '/api/fivem/players', { players: [player('aaaa1111', 'police', 4, true)] }, sv());
+        await ctx.pool.query("UPDATE vp_timeclock SET started_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR), last_seen = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) WHERE identifier = 'char1:aaaa1111' AND ended_at IS NULL");
+        ctx.fivem.lastSeen = Date.now() - 10 * 60_000;
+        expect(await ctx.timeclock.watchdog()).toBe(1);
+        const [r] = await ctx.pool.query("SELECT end_reason, TIMESTAMPDIFF(MINUTE, started_at, ended_at) AS m FROM vp_timeclock WHERE identifier = 'char1:aaaa1111'");
+        expect(r[0].end_reason).toBe('server_offline');
+        expect(r[0].m).toBe(50); // endet beim letzten bekannten Zeitpunkt, nicht jetzt
+        ctx.fivem.lastSeen = Date.now();
+    });
+
+    it('Rechte: eigene Zeiten vs. alle; Übersicht, Inaktive, Korrektur mit Begründung', async () => {
+        const lena = as('lena');
+        const chief = as('chief');
+        const own = (await lena('GET', '/api/timeclock/summary')).body;
+        expect(own.people.map((p: any) => p.identifier)).toEqual(['char1:bbbb2222']);
+        expect(own.people[0].seconds).toBeGreaterThanOrEqual(7100);
+        expect((await lena('GET', '/api/timeclock/summary?user=char1:aaaa1111')).status).toBe(403);
+        expect((await lena('GET', '/api/timeclock/inactive')).status).toBe(403);
+
+        const all = (await chief('GET', '/api/timeclock/summary')).body;
+        expect(all.people.map((p: any) => p.identifier).sort()).toEqual(['char1:aaaa1111', 'char1:bbbb2222']);
+        const daily = (await chief('GET', '/api/timeclock/daily')).body;
+        expect(daily.reduce((a: number, d: any) => a + d.seconds, 0)).toBeGreaterThanOrEqual(2 * 3600 + 50 * 60 - 60); // 2 h Lena + 50 min Konstantin
+
+        // Manueller Nachtrag ohne Begründung abgelehnt, Überschneidung abgelehnt
+        const start = new Date(Date.now() - 30 * 3600_000);
+        const end = new Date(Date.now() - 28 * 3600_000);
+        expect((await chief('POST', '/api/timeclock/entries', { identifier: 'char1:bbbb2222', startedAt: start, endedAt: end, note: '' })).status).toBe(400);
+        expect((await chief('POST', '/api/timeclock/entries', { identifier: 'char1:bbbb2222', startedAt: start, endedAt: end, note: 'Streife ohne Tablet' })).status).toBe(200);
+        expect((await chief('POST', '/api/timeclock/entries', { identifier: 'char1:bbbb2222', startedAt: start, endedAt: end, note: 'doppelt' })).status).toBe(409);
+        expect((await lena('POST', '/api/timeclock/entries', { identifier: 'char1:bbbb2222', startedAt: start, endedAt: end, note: 'selbst' })).status).toBe(403);
+        const entries = (await chief('GET', '/api/timeclock/entries?user=char1:bbbb2222&from=' + start.toISOString().slice(0, 10))).body;
+        const manual = entries.find((e: any) => e.source === 'manual');
+        expect(manual.note).toBe('Streife ohne Tablet');
+        expect((await chief('DELETE', `/api/timeclock/entries/${manual.id}`, { note: 'Fehleintrag' })).status).toBe(200);
+        const log = (await as('admin')('GET', '/api/audit')).body.map((l: any) => l.action);
+        expect(log).toEqual(expect.arrayContaining(['timeclock.added', 'timeclock.deleted']));
+
+        const weekly = (await lena('GET', '/api/timeclock/weekly')).body;
+        expect(weekly.length).toBeGreaterThanOrEqual(1);
+        // Inaktiv: Mitglieder ohne Dienst in 14 Tagen (z. B. alle außer Konstantin und Lena)
+        const inactive = (await chief('GET', '/api/timeclock/inactive?days=14')).body.map((x: any) => x.identifier);
+        expect(inactive).not.toContain('char1:bbbb2222');
+    });
+});

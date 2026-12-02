@@ -23,6 +23,7 @@ const router = createRouter({
         { path: '/documents/stats', component: () => import('./pages/DocumentStats.vue') },
         { path: '/documents/:id(\\d+)', component: () => import('./pages/DocumentView.vue') },
         { path: '/documents/:id(\\d+)/edit', component: () => import('./pages/DocumentEdit.vue') },
+        { path: '/timeclock', component: () => import('./pages/Timeclock.vue') },
         { path: '/staff', component: () => import('./pages/Staff.vue') },
         { path: '/factions', component: () => import('./pages/Factions.vue') },
         { path: '/factions/:id', component: () => import('./pages/FactionDetail.vue') },

@@ -26,7 +26,7 @@ export const ALL_NAV: NavItem[] = [
     { id: 'dispatch', label: 'Leitstelle', to: '/dispatch', icon: 'dispatch', module: 'dispatch', perms: ['dispatch.view'], ready: false },
     { id: 'livemap', label: 'Livemap', to: '/livemap', icon: 'livemap', module: 'livemap', perms: ['livemap.view'], ready: false },
     { id: 'staff', label: 'Personal', to: '/staff', icon: 'staff', module: 'staff', perms: ['staff.view'], ready: true },
-    { id: 'timeclock', label: 'Dienstzeiten', to: '/timeclock', icon: 'timeclock', module: 'timeclock', perms: ['timeclock.own'], ready: false },
+    { id: 'timeclock', label: 'Dienstzeiten', to: '/timeclock', icon: 'timeclock', module: 'timeclock', perms: ['timeclock.own', 'timeclock.all'], ready: true },
     { id: 'calendar', label: 'Kalender', to: '/calendar', icon: 'calendar', module: 'calendar', perms: ['calendar.view'], ready: false },
     { id: 'mail', label: 'Nachrichten', to: '/mail', icon: 'mail', module: 'mail', perms: ['mail.use'], ready: false },
     { id: 'faction', label: 'Fraktion', to: '/factions/mine', icon: 'shield', perms: ['faction.ranks', 'faction.settings'], ready: true },
