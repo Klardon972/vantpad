@@ -1,0 +1,8 @@
+# Holt und erneuert das HTTPS-Zertifikat automatisch (Let's Encrypt).
+{$VANTPAD_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy 127.0.0.1:8420
+}

@@ -1,0 +1,42 @@
+# VantPad mit automatischem HTTPS (Caddy).
+#
+#   Starten / aktualisieren:  docker compose up -d --build
+#   Einrichtungsschlüssel:    docker compose logs vantpad
+#
+# Beide Container nutzen das Netzwerk des Servers (network_mode: host). Dadurch erreicht VantPad
+# die MariaDB des FiveM-Servers ganz normal über localhost/127.0.0.1 – keine Freigaben nötig.
+# Domain ändern: Datei .env mit VANTPAD_DOMAIN=… anlegen.
+
+services:
+  vantpad:
+    build: .
+    image: vantpad:latest
+    container_name: vantpad
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      VANTPAD_URL: https://${VANTPAD_DOMAIN:-vp.vantrp.de}
+      VANTPAD_HOST: 127.0.0.1 # nur über Caddy erreichbar
+      PORT: 8420
+      TZ: Europe/Berlin
+    volumes:
+      - vantpad-data:/data
+
+  caddy:
+    image: caddy:2
+    container_name: vantpad-caddy
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      VANTPAD_DOMAIN: ${VANTPAD_DOMAIN:-vp.vantrp.de}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - vantpad
+
+volumes:
+  vantpad-data:
+  caddy-data:
+  caddy-config:
