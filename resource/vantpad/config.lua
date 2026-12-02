@@ -25,6 +25,14 @@ Config.TrackedJobs = {}
 -- Spieler ohne dieses Item werden auf der Karte als "verdeckt" gemeldet (z. B. 'radio'). nil = aus.
 Config.TrackingItem = nil
 
+-- Panikknopf (Einsatz "Verstärkung benötigt" an der eigenen Position). nil = aus.
+Config.PanicCommand = 'panik'
+Config.PanicKey = nil -- z. B. 'F10'; Spieler können die Taste in den GTA-Einstellungen ändern
+
+-- Notruf für Spieler: /notruf police Text. nil = aus.
+Config.EmergencyCommand = 'notruf'
+Config.EmergencyJobs = { 'police', 'ambulance' }
+
 -- Standalone: Wenn kein Framework läuft, kommen Jobs aus dieser Liste.
 -- Ränge: { grade = 0, name = 'recruit', label = 'Anwärter' }
 Config.StandaloneJobs = {

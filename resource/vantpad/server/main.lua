@@ -110,8 +110,9 @@ CreateThread(function()
     while true do
         Wait(Config.SyncInterval)
         if ready then
-            VP.request('POST', '/api/fivem/players', { players = collectPlayers() }, function(status)
+            VP.request('POST', '/api/fivem/players', { players = collectPlayers() }, function(status, body)
                 if status == 0 or status >= 500 then ready = false end
+                if body then VP.runCommands(body.commands) end
             end)
         end
         -- alle 5 Minuten neu melden (neue Jobs/Ränge), bei Verbindungsverlust alle 30 s
@@ -150,6 +151,112 @@ end)
 
 AddEventHandler('playerDropped', function()
     lastRequest[source] = nil
+    lastPanic[source] = nil
+end)
+
+-- ------------------------------------------------------------------ Leitstelle / Livemap
+
+local identToSrc = {}
+
+--- Befehle vom VantPad-Server (Hinweis, Wegpunkt) an die passenden Spieler weitergeben.
+function VP.runCommands(list)
+    if type(list) ~= 'table' or #list == 0 then return end
+    identToSrc = {}
+    for _, sid in ipairs(GetPlayers()) do
+        local p = adapter.player(tonumber(sid))
+        if p and p.identifier then identToSrc[p.identifier] = tonumber(sid) end
+    end
+    for _, c in ipairs(list) do
+        local src = identToSrc[c.identifier]
+        if src then
+            if c.type == 'notify' then
+                TriggerClientEvent('vantpad:notify', src, c.title, c.text)
+            elseif c.type == 'waypoint' then
+                TriggerClientEvent('vantpad:waypoint', src, c.x, c.y, c.label)
+            end
+        end
+    end
+end
+
+local function identifierOf(src)
+    local p = adapter and adapter.player(src)
+    return p and p.identifier or nil
+end
+
+--- Einsatz aus einem anderen Script erstellen.
+--- exports.vantpad:createDispatch({ jobs = { 'police' }, message = 'Ladendiebstahl', coords = vector3(...), anon = true, source = src })
+local function createDispatch(data, cb)
+    if type(data) ~= 'table' or not data.message or not data.jobs then
+        if cb then cb(false, 'jobs und message sind Pflicht') end
+        return
+    end
+    local body = { jobs = data.jobs, message = tostring(data.message), description = data.description, postal = data.postal, anon = data.anon == true }
+    if data.coords then
+        body.x = data.coords.x + 0.0
+        body.y = data.coords.y + 0.0
+    end
+    if data.source then
+        body.identifier = identifierOf(data.source)
+        body.name = GetPlayerName(data.source)
+    end
+    VP.request('POST', '/api/fivem/dispatch', body, function(status, res)
+        if res then VP.runCommands(res.commands) end
+        if cb then cb(status == 200, status == 200 and res.id or (res and res.error)) end
+    end)
+end
+exports('createDispatch', createDispatch)
+
+--- Temporären Marker setzen (z. B. Sperrzone). exports.vantpad:addMarker({ name = 'Sperrzone', coords = vector3(...), radius = 150, hours = 2, job = 'police' })
+exports('addMarker', function(data)
+    if type(data) ~= 'table' or not data.name or not data.coords then return end
+    VP.request('POST', '/api/fivem/marker', {
+        name = tostring(data.name),
+        description = data.description,
+        job = data.job,
+        type = data.type or 'circle',
+        x = data.coords.x + 0.0,
+        y = data.coords.y + 0.0,
+        radius = data.radius,
+        color = data.color,
+        hours = data.hours or 24,
+    })
+end)
+
+-- Notruf-Befehl für Spieler: /notruf police Text …
+if Config.EmergencyCommand then
+    RegisterCommand(Config.EmergencyCommand, function(src, args)
+        if src == 0 then return end
+        local job = args[1]
+        local text = table.concat(args, ' ', 2)
+        if not job or text == '' then
+            TriggerClientEvent('vantpad:notify', src, 'Notruf', ('Benutzung: /%s %s <Text>'):format(Config.EmergencyCommand, table.concat(Config.EmergencyJobs, '|')))
+            return
+        end
+        local allowed = false
+        for _, j in ipairs(Config.EmergencyJobs) do if j == job then allowed = true end end
+        if not allowed then
+            TriggerClientEvent('vantpad:notify', src, 'Notruf', 'Unbekannter Empfänger.')
+            return
+        end
+        local ped = GetPlayerPed(src)
+        createDispatch({ jobs = { job }, message = text:sub(1, 200), coords = GetEntityCoords(ped), source = src }, function(ok)
+            TriggerClientEvent('vantpad:notify', src, 'Notruf', ok and 'Dein Notruf wurde übermittelt.' or 'Notruf konnte nicht übermittelt werden.')
+        end)
+    end, false)
+end
+
+-- Panikknopf (Befehl + Taste im Client)
+local lastPanic = {}
+RegisterNetEvent('vantpad:panic', function()
+    local src = source
+    if lastPanic[src] and GetGameTimer() - lastPanic[src] < 30000 then return end
+    lastPanic[src] = GetGameTimer()
+    local ident = identifierOf(src)
+    if not ident then return end
+    VP.request('POST', '/api/fivem/panic', { identifier = ident }, function(status, res)
+        if res then VP.runCommands(res.commands) end
+        if status ~= 200 then TriggerClientEvent('vantpad:notify', src, 'Panikknopf', (res and res.error) or 'Nicht ausgelöst.') end
+    end)
 end)
 
 -- Konsolenbefehl zur Kontrolle

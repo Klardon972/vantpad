@@ -93,7 +93,94 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         ctx.fivem.players = next;
         await ctx.timeclock.sync();
         onPlayers();
-        return { ok: true };
+        return { ok: true, commands: takeCommands() };
+    });
+
+    /** Offene Befehle an Spieler (Hinweise, Wegpunkte) abholen. Werden nur einmal ausgeliefert. */
+    function takeCommands() {
+        const out = ctx.fivem.commands.filter((c) => ctx.fivem.players.has(c.identifier));
+        ctx.fivem.commands = [];
+        return out;
+    }
+
+    /**
+     * Einsatz aus dem Spiel (Notruf-Script, Telefon, Alarmanlage, eigener Befehl).
+     * jobs: Ziel-Jobs (z. B. ["police","ambulance"]); Fraktionen ohne Leitstelle werden ignoriert.
+     */
+    app.post('/api/fivem/dispatch', async (req) => {
+        guard(req);
+        const b = z
+            .object({
+                jobs: z.array(z.string().max(50)).min(1).max(10),
+                message: z.string().trim().min(1).max(255),
+                description: z.string().max(5000).optional(),
+                x: z.number().optional(),
+                y: z.number().optional(),
+                postal: z.string().max(10).optional(),
+                anon: z.boolean().optional(),
+                identifier: z.string().max(64).optional(),
+                name: z.string().max(120).optional(),
+            })
+            .parse(req.body);
+        const factions = await ctx.dispatch.factions();
+        const targets = factions.filter((f) => b.jobs.includes(f.job)).map((f) => f.id);
+        if (!targets.length) throw new HttpError(400, 'Keiner der Jobs nutzt die Leitstelle.');
+        let { x, y } = b;
+        const p = b.identifier ? ctx.fivem.players.get(b.identifier) : undefined;
+        if (x == null && p) {
+            x = p.x;
+            y = p.y;
+        }
+        const r = await ctx.dispatch.create({
+            message: b.message,
+            description: b.description,
+            x,
+            y,
+            postal: b.postal,
+            anon: b.anon,
+            targets,
+            source: 'game',
+            creator: { key: b.identifier ?? null, name: b.name ?? p?.name ?? 'Spielserver' },
+        });
+        return { ok: true, ...r, commands: takeCommands() };
+    });
+
+    /** Panikknopf aus dem Spiel (Befehl oder Taste in der Resource). */
+    app.post('/api/fivem/panic', async (req) => {
+        guard(req);
+        const { identifier } = z.object({ identifier: z.string().max(64) }).parse(req.body);
+        const r = await ctx.dispatch.panic(identifier);
+        if ('error' in r) throw new HttpError(400, r.error);
+        return { ok: true, ...r, commands: takeCommands() };
+    });
+
+    /** Temporärer Marker vom Spielserver (z. B. Sperrzone). Standard: 24 h, öffentlich. */
+    app.post('/api/fivem/marker', async (req) => {
+        guard(req);
+        const b = z
+            .object({
+                job: z.string().max(50).nullable().optional(),
+                type: z.enum(['dot', 'circle', 'icon']).default('circle'),
+                x: z.number(),
+                y: z.number(),
+                radius: z.number().int().min(5).max(3000).optional(),
+                name: z.string().trim().min(1).max(80),
+                description: z.string().max(500).optional(),
+                color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#f43f5e'),
+                hours: z.number().min(0.1).max(720).default(24),
+            })
+            .parse(req.body);
+        const pool = ctx.requirePool();
+        let fid: number | null = null;
+        if (b.job) {
+            const [f] = await pool.query<Row[]>('SELECT id FROM vp_factions WHERE job = ?', [b.job]);
+            fid = f[0] ? Number(f[0].id) : null;
+        }
+        const [res] = await pool.query<any>(
+            "INSERT INTO vp_map_markers (faction_id, type, x, y, radius, name, description, color, public, expires_at, creator_name, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND), 'Spielserver', 'game')",
+            [fid, b.type, b.x, b.y, b.type === 'circle' ? (b.radius ?? 100) : null, b.name, b.description ?? null, b.color, fid == null, Math.round(b.hours * 3600)],
+        );
+        return { ok: true, id: Number(res.insertId) };
     });
 
     /** Einzelereignisse aus dem Spiel (Jobwechsel, Dienstbeginn/-ende, Verlassen). */
@@ -126,6 +213,4 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         onPlayers();
         return { ok: true };
     });
-
-    void ({} as Row);
 }

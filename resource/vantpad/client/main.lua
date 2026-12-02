@@ -51,3 +51,25 @@ RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() loaded = false end)
 -- Export für andere Resources (z. B. Item "tablet")
 exports('toggleTablet', toggle)
 exports('isOpen', function() return open end)
+
+-- ------------------------------------------------------------------ Leitstelle
+
+RegisterNetEvent('vantpad:notify', function(title, text)
+    if GetResourceState('ox_lib') == 'started' then
+        TriggerEvent('ox_lib:notify', { title = title, description = text, type = 'inform', duration = 8000 })
+        return
+    end
+    BeginTextCommandThefeedPost('STRING')
+    AddTextComponentSubstringPlayerName(text)
+    EndTextCommandThefeedPostMessagetext('CHAR_CALL911', 'CHAR_CALL911', false, 1, 'VantPad', title)
+    EndTextCommandThefeedPostTicker(true, true)
+end)
+
+RegisterNetEvent('vantpad:waypoint', function(x, y)
+    SetNewWaypoint(x + 0.0, y + 0.0)
+end)
+
+if Config.PanicCommand then
+    RegisterCommand(Config.PanicCommand, function() TriggerServerEvent('vantpad:panic') end, false)
+    if Config.PanicKey then RegisterKeyMapping(Config.PanicCommand, 'VantPad-Panikknopf', 'keyboard', Config.PanicKey) end
+end

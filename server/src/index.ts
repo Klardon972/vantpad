@@ -58,6 +58,16 @@ async function main() {
             console.error('[VantPad] Dokument-Abläufe fehlgeschlagen:', (e as Error).message);
         }
     }, 60 * 1000);
+
+    // Leitstelle: Anfragefristen, Eskalation, Einheiten-Abgleich (kurzer Takt)
+    setInterval(() => {
+        ctx.dispatch.tick().catch((e) => console.error('[VantPad] Leitstelle:', (e as Error).message));
+    }, 5 * 1000);
+
+    // Abgelaufene Marker aufräumen
+    setInterval(() => {
+        ctx.pool?.query('UPDATE vp_map_markers SET deleted_at = UTC_TIMESTAMP() WHERE deleted_at IS NULL AND expires_at <= UTC_TIMESTAMP()').catch(() => {});
+    }, 60 * 1000);
 }
 
 main().catch((e) => {

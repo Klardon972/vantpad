@@ -6,6 +6,7 @@ import { createQbAdapter } from './framework/qbcore.js';
 import { createStandaloneAdapter } from './framework/standalone.js';
 import type { FrameworkAdapter, FrameworkId, FrameworkJob } from './framework/types.js';
 import { Timeclock } from './core/timeclock.js';
+import { DispatchCenter } from './core/dispatch.js';
 
 /** Live-Zustand, den die FiveM-Resource meldet (nicht persistent). */
 export interface FivemState {
@@ -17,7 +18,13 @@ export interface FivemState {
     /** Vorschlag für die DB-Verbindung aus der server.cfg (mysql_connection_string). */
     connectionString: string | null;
     players: Map<string, OnlinePlayer>;
+    /** Befehle an Spieler (Hinweis, Wegpunkt). Werden mit der nächsten Antwort auf den Spielerstand ausgeliefert. */
+    commands: FivemCommand[];
 }
+
+export type FivemCommand =
+    | { identifier: string; type: 'notify'; title: string; text: string }
+    | { identifier: string; type: 'waypoint'; x: number; y: number; label?: string };
 
 export interface OnlinePlayer {
     source: number;
@@ -48,13 +55,28 @@ export class AppContext {
         jobs: null,
         connectionString: null,
         players: new Map(),
+        commands: [],
     };
 
     timeclock: Timeclock;
+    dispatch: DispatchCenter;
 
     constructor() {
         this.config = loadConfig();
         this.timeclock = new Timeclock(this);
+        this.dispatch = new DispatchCenter(this);
+    }
+
+    /** Spielserver hat sich in der letzten Minute gemeldet. */
+    get fivemConnected() {
+        return !!this.fivem.lastSeen && Date.now() - this.fivem.lastSeen < 60_000;
+    }
+
+    /** Befehl an einen Spieler in die Warteschlange (nur wenn er online ist, max. 500 offen). */
+    queueCommand(cmd: FivemCommand) {
+        if (!this.fivem.players.has(cmd.identifier)) return;
+        if (this.fivem.commands.length >= 500) this.fivem.commands.shift();
+        this.fivem.commands.push(cmd);
     }
 
     saveConfig() {

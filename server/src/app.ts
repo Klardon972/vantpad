@@ -9,7 +9,9 @@ import { explainDbError } from './db/pool.js';
 import { authRoutes } from './routes/auth.js';
 import { citizenFileRoutes } from './routes/citizenfile.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { dispatchRoutes } from './routes/dispatch.js';
 import { documentRoutes, notificationRoutes } from './routes/documents.js';
+import { livemapRoutes } from './routes/livemap.js';
 import { factionRoutes } from './routes/factions.js';
 import { fivemRoutes } from './routes/fivem.js';
 import { registryRoutes } from './routes/registry.js';
@@ -46,6 +48,8 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     citizenFileRoutes(app, ctx);
     documentRoutes(app, ctx);
     timeclockRoutes(app, ctx);
+    dispatchRoutes(app, ctx);
+    livemapRoutes(app, ctx);
     notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 

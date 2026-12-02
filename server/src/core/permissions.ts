@@ -71,10 +71,11 @@ export const PERMISSIONS: PermissionInfo[] = [
     { id: 'dispatch.view', module: 'dispatch', label: 'Einsätze ansehen', level: 0 },
     { id: 'dispatch.create', module: 'dispatch', label: 'Einsätze erstellen', level: 0 },
     { id: 'dispatch.operate', module: 'dispatch', label: 'Leitstelle bedienen', level: 2 },
-    { id: 'dispatch.units', module: 'dispatch', label: 'Einheiten verwalten', level: 2 },
+    { id: 'dispatch.units', module: 'dispatch', label: 'Einheiten und Leitstelleneinstellungen verwalten', level: 3 },
 
     { id: 'livemap.view', module: 'livemap', label: 'Livemap ansehen', level: 0 },
     { id: 'livemap.all_factions', module: 'livemap', label: 'Andere Fraktionen auf der Karte sehen', level: 3 },
+    { id: 'livemap.markers', module: 'livemap', label: 'Marker auf der Karte setzen', level: 1 },
 
     { id: 'staff.view', module: 'staff', label: 'Mitarbeiterliste ansehen', level: 0 },
     { id: 'staff.notes', module: 'staff', label: 'Interne Personalnotizen', level: 3 },
