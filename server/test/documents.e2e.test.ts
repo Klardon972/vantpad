@@ -281,3 +281,77 @@ describe('Dokumente', () => {
         expect((await lena('GET', '/api/notifications')).body.unread).toBe(0);
     });
 });
+
+describe('Bürgerakte', () => {
+    const mia = encodeURIComponent('char1:dddd4444');
+
+    it('Fahndung braucht Begründung und Recht, erscheint in Suche und Fahndungsliste', async () => {
+        expect((await as('mia')('PUT', `/api/citizens/${mia}/wanted`, { wanted: true, reason: 'Test' })).status).toBe(403);
+        expect((await as('lena')('PUT', `/api/citizens/${mia}/wanted`, { wanted: true, reason: '' })).status).toBe(400);
+        expect((await as('lena')('PUT', `/api/citizens/${mia}/wanted`, { wanted: true, reason: 'Fahrerflucht', days: 3 })).status).toBe(200);
+        const p = (await as('lena')('GET', `/api/citizens/${mia}`)).body;
+        expect(p.props).toMatchObject({ wanted: true, wantedReason: 'Fahrerflucht', wantedBy: 'Lena Hoffmann' });
+        expect(p.props.wantedUntil).toBeTruthy();
+        expect((await as('lena')('GET', '/api/citizens?q=schulz')).body[0].wanted).toBe(true);
+        // Behördenübergreifend sichtbar (Rettungsdienst mit Bürgerrecht)
+        const list = (await as('jonas')('GET', '/api/wanted')).body;
+        expect(list.people.map((x: any) => x.name)).toContain('Mia Schulz');
+    });
+
+    it('Punkte addieren, Blutgruppe setzen, Verlauf mit Begründung', async () => {
+        const lena = as('lena');
+        await lena('PATCH', `/api/citizens/${mia}/props`, { reason: 'Rotlichtverstoß', addPoints: 2 });
+        const r = await lena('PATCH', `/api/citizens/${mia}/props`, { reason: 'Geschwindigkeit', addPoints: 1, bloodType: 'AB-' });
+        expect(r.body).toMatchObject({ trafficPoints: 3, bloodType: 'AB-' });
+        expect((await lena('PATCH', `/api/citizens/${mia}/props`, { reason: 'x', mugshot: 'http://unsicher.de/a.png' })).status).toBe(400);
+        const act = (await lena('GET', `/api/citizens/${mia}/activity`)).body;
+        expect(act.map((a: any) => a.type)).toEqual(expect.arrayContaining(['wanted_set', 'points', 'blood_type']));
+        expect(act.find((a: any) => a.type === 'points').reason).toBe('Geschwindigkeit');
+    });
+
+    it('Labels gehören der Fraktion und laufen ab', async () => {
+        expect((await as('lena')('POST', '/api/citizen-labels', { name: 'Gefährlich' })).status).toBe(403);
+        const l = await as('chief')('POST', '/api/citizen-labels', { name: 'Gefährlich', color: '#f43f5e', defaultDays: 7 });
+        expect(l.status).toBe(200);
+        expect((await as('lena')('POST', `/api/citizens/${mia}/labels`, { labelId: l.body.id })).status).toBe(200);
+        const p = (await as('lena')('GET', `/api/citizens/${mia}`)).body;
+        expect(p.labels[0]).toMatchObject({ name: 'Gefährlich' });
+        expect(p.labels[0].expiresAt).toBeTruthy();
+        // Rettungsdienst sieht LSPD-Labels nicht
+        expect((await as('jonas')('GET', `/api/citizens/${mia}`)).body.labels).toEqual([]);
+        expect((await as('jonas')('GET', `/api/citizens/${mia}/activity`)).body.some((a: any) => a.type === 'label_added')).toBe(false);
+
+        const { runCitizenWorkflows } = await import('../src/core/citizenfile.js');
+        await ctx.pool.query('UPDATE vp_citizen_label_assign SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE)');
+        await ctx.pool.query("UPDATE vp_citizen_props SET wanted_until = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE identifier = 'char1:dddd4444'");
+        expect(await runCitizenWorkflows(ctx.pool)).toEqual({ wanted: 1, vehicles: 0, labels: 1 });
+        const after = (await as('lena')('GET', `/api/citizens/${mia}`)).body;
+        expect(after.labels).toEqual([]);
+        expect(after.props.wanted).toBe(false);
+    });
+
+    it('Vermerke: fraktionsintern oder für alle, Löschen nur durch Verfasser/Leitung', async () => {
+        const lena = as('lena');
+        const a = await lena('POST', `/api/citizens/${mia}/notes`, { content: 'Interner Hinweis' });
+        await lena('POST', `/api/citizens/${mia}/notes`, { content: 'Allergisch gegen Penicillin', visibility: 'all' });
+        expect((await lena('GET', `/api/citizens/${mia}/notes`)).body).toHaveLength(2);
+        const jonasNotes = (await as('jonas')('GET', `/api/citizens/${mia}/notes`)).body;
+        expect(jonasNotes.map((n: any) => n.content)).toEqual(['Allergisch gegen Penicillin']);
+        expect((await as('jonas')('DELETE', `/api/notes/${a.body.id}`)).status).toBe(403);
+        expect((await as('chief')('DELETE', `/api/notes/${a.body.id}`)).status).toBe(200);
+    });
+
+    it('Fahrzeug: Detail, Fahndung, Vermerk', async () => {
+        const lena = as('lena');
+        const plate = encodeURIComponent('MIA2000');
+        const d = (await lena('GET', `/api/vehicles/${plate}`)).body;
+        expect(d.vehicle.plate).toBe('MIA 2000');
+        expect(d.owner.name).toBe('Mia Schulz');
+        expect((await lena('PUT', `/api/vehicles/${plate}/wanted`, { wanted: true, reason: 'Gestohlen gemeldet' })).status).toBe(200);
+        expect((await lena('GET', '/api/vehicles?q=mia')).body[0].wanted).toBe(true);
+        expect((await lena('GET', '/api/wanted')).body.vehicles[0]).toMatchObject({ plate: 'MIA 2000', reason: 'Gestohlen gemeldet' });
+        await lena('POST', `/api/vehicles/${encodeURIComponent('MIA 2000')}/notes`, { content: 'Beule hinten links' });
+        expect((await lena('GET', `/api/vehicles/${encodeURIComponent('MIA 2000')}/notes`)).body).toHaveLength(1);
+        expect((await lena('GET', `/api/vehicles/${encodeURIComponent('MIA 2000')}/activity`)).body.map((a: any) => a.type)).toEqual(['note_added', 'wanted_set']);
+    });
+});

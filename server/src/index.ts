@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { configPath } from './config.js';
 import { AppContext } from './context.js';
+import { runCitizenWorkflows } from './core/citizenfile.js';
 import { runDocumentWorkflows } from './core/documents.js';
 import { syncWithFramework } from './core/factions.js';
 import { runMigrations } from './db/migrations.js';
@@ -43,11 +44,12 @@ async function main() {
         5 * 60 * 1000,
     );
 
-    // Dokument-Abläufe: Erinnerungen zustellen, inaktive Dokumente automatisch schließen
+    // Abläufe: Erinnerungen, Auto-Schließen, abgelaufene Fahndungen und Labels
     setInterval(async () => {
         if (!ctx.config.setupComplete || !ctx.pool) return;
         try {
             await runDocumentWorkflows(ctx.pool);
+            await runCitizenWorkflows(ctx.pool);
         } catch (e) {
             console.error('[VantPad] Dokument-Abläufe fehlgeschlagen:', (e as Error).message);
         }

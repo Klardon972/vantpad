@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { HttpError, type AppContext } from './context.js';
 import { explainDbError } from './db/pool.js';
 import { authRoutes } from './routes/auth.js';
+import { citizenFileRoutes } from './routes/citizenfile.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { documentRoutes, notificationRoutes } from './routes/documents.js';
 import { factionRoutes } from './routes/factions.js';
@@ -41,6 +42,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     factionRoutes(app, ctx);
     dashboardRoutes(app, ctx);
     registryRoutes(app, ctx);
+    citizenFileRoutes(app, ctx);
     documentRoutes(app, ctx);
     notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});

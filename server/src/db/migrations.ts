@@ -338,6 +338,81 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 3,
+        name: 'buergerakte',
+        up: [
+            `CREATE TABLE IF NOT EXISTS vp_citizen_props (
+                identifier VARCHAR(64) NOT NULL PRIMARY KEY,
+                wanted TINYINT(1) NOT NULL DEFAULT 0,
+                wanted_reason VARCHAR(255) NULL,
+                wanted_by VARCHAR(120) NULL,
+                wanted_at TIMESTAMP NULL,
+                wanted_until TIMESTAMP NULL,
+                traffic_points INT NOT NULL DEFAULT 0,
+                blood_type VARCHAR(4) NULL,
+                mugshot VARCHAR(500) NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_wanted (wanted)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_citizen_labels (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NULL,
+                name VARCHAR(48) NOT NULL,
+                color VARCHAR(16) NOT NULL DEFAULT '#f43f5e',
+                default_days INT NULL,
+                sort INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_faction (faction_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_citizen_label_assign (
+                identifier VARCHAR(64) NOT NULL,
+                label_id INT UNSIGNED NOT NULL,
+                expires_at TIMESTAMP NULL,
+                added_by VARCHAR(120) NULL,
+                added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (identifier, label_id),
+                KEY idx_label (label_id),
+                CONSTRAINT fk_cla_label FOREIGN KEY (label_id) REFERENCES vp_citizen_labels(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_citizen_notes (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                kind ENUM('citizen','vehicle') NOT NULL DEFAULT 'citizen',
+                target VARCHAR(64) NOT NULL,
+                faction_id INT UNSIGNED NULL,
+                visibility ENUM('faction','all') NOT NULL DEFAULT 'faction',
+                author VARCHAR(64) NOT NULL,
+                author_name VARCHAR(120) NOT NULL DEFAULT '',
+                content TEXT NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_target (kind, target, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_citizen_activity (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                kind ENUM('citizen','vehicle') NOT NULL DEFAULT 'citizen',
+                target VARCHAR(64) NOT NULL,
+                type VARCHAR(32) NOT NULL,
+                actor VARCHAR(64) NULL,
+                actor_name VARCHAR(120) NULL,
+                faction_id INT UNSIGNED NULL,
+                reason VARCHAR(255) NULL,
+                data JSON NULL,
+                at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_target (kind, target, at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_vehicle_props (
+                plate VARCHAR(16) NOT NULL PRIMARY KEY,
+                wanted TINYINT(1) NOT NULL DEFAULT 0,
+                wanted_reason VARCHAR(255) NULL,
+                wanted_by VARCHAR(120) NULL,
+                wanted_at TIMESTAMP NULL,
+                wanted_until TIMESTAMP NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_wanted (wanted)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

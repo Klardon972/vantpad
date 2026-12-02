@@ -36,7 +36,7 @@ const presence = computed(() => {
 });
 
 // Navigation in Gruppen: Arbeit (Register, Akten), Fraktion (Personal, Verwaltung)
-const workIds = new Set(['home', 'citizens', 'vehicles', 'documents', 'dispatch', 'livemap', 'calendar', 'mail', 'timeclock']);
+const workIds = new Set(['home', 'citizens', 'vehicles', 'wanted', 'documents', 'dispatch', 'livemap', 'calendar', 'mail', 'timeclock']);
 const navWork = computed(() => visibleNav.value.filter((n) => workIds.has(n.id)));
 const navAdmin = computed(() => visibleNav.value.filter((n) => !workIds.has(n.id)));
 

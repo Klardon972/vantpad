@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import CitizenRecord from '../components/CitizenRecord.vue';
 import Icon from '../components/Icon.vue';
 import { get } from '../lib/api';
 import { session } from '../lib/session';
@@ -11,14 +12,15 @@ const error = ref('');
 const docs = ref<any[]>([]);
 const REL: Record<string, string> = { targets: 'Betrifft', mentioned: 'Erwähnt', caused: 'Verursacht' };
 
-onMounted(async () => {
+async function load() {
     try {
         data.value = await get(`/api/citizens/${encodeURIComponent(String(route.params.id))}`);
         if (session.me?.perms.includes('documents.view')) docs.value = await get(`/api/citizens/${encodeURIComponent(String(route.params.id))}/documents`);
     } catch (e: any) {
         error.value = e.message;
     }
-});
+}
+onMounted(load);
 
 const c = computed(() => data.value?.citizen);
 const age = computed(() => {
@@ -47,13 +49,16 @@ function copy(t: string) {
         <template v-if="c">
             <!-- Personalausweis-Optik: die Daten, die Beamte am häufigsten abgleichen, auf einen Blick -->
             <header class="idcard">
-                <div class="photo">
-                    <span>{{ (c.firstname[0] ?? '') + (c.lastname[0] ?? '') }}</span>
+                <div class="photo" :class="{ wantedph: data.props.wanted }">
+                    <img v-if="data.props.mugshot" :src="data.props.mugshot" alt="" referrerpolicy="no-referrer" />
+                    <span v-else>{{ (c.firstname[0] ?? '') + (c.lastname[0] ?? '') }}</span>
                 </div>
                 <div class="idbody">
                     <div class="idtitle">
                         <h1>{{ c.lastname }}, {{ c.firstname }}</h1>
                         <span v-if="data.online" class="chip ok"><span class="dot ok" /> Im Spiel</span>
+                        <span v-if="data.props.wanted" class="chip bad">Fahndung</span>
+                        <span v-for="l in data.labels" :key="l.id" class="chip" :style="{ borderColor: l.color, color: l.color }">{{ l.name }}</span>
                     </div>
                     <dl class="idgrid">
                         <div><dt>Geburtsdatum</dt><dd>{{ dob }}<span v-if="age != null" class="faint"> ({{ age }} Jahre)</span></dd></div>
@@ -78,6 +83,8 @@ function copy(t: string) {
                 </div>
             </header>
 
+            <CitizenRecord :identifier="c.identifier" :data="data" @reload="load" />
+
             <div class="sections">
                 <section>
                     <div class="s-head">
@@ -96,7 +103,7 @@ function copy(t: string) {
                     </div>
                     <ul class="veh">
                         <li v-for="v in data.vehicles" :key="v.plate">
-                            <router-link :to="`/vehicles?q=${encodeURIComponent(v.plate)}`"><span class="plate">{{ v.plate }}</span></router-link>
+                            <router-link :to="`/vehicles/${encodeURIComponent(v.plate)}`"><span class="plate">{{ v.plate }}</span></router-link>
                             <span class="muted">{{ v.type === 'car' ? 'PKW' : (v.type ?? '') }}</span>
                             <span class="faint small">Modell {{ v.model ?? 'unbekannt' }}</span>
                         </li>
@@ -147,6 +154,16 @@ function copy(t: string) {
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow);
     margin-bottom: var(--s6);
+}
+.photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+.wantedph {
+    outline: 2px solid var(--bad);
+    outline-offset: 2px;
 }
 .photo {
     width: 112px;

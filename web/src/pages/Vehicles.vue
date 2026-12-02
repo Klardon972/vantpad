@@ -40,7 +40,9 @@ onMounted(search);
 
 <template>
     <div class="page">
-        <PageHeader sub="Suche nach Kennzeichen (auch Teile davon)." />
+        <PageHeader sub="Suche nach Kennzeichen (auch Teile davon).">
+            <router-link to="/wanted" class="btn sm">Fahndungsliste</router-link>
+        </PageHeader>
         <div class="searchbar">
             <Icon name="search" />
             <input v-model="q" placeholder="Kennzeichen" autofocus />
@@ -56,8 +58,8 @@ onMounted(search);
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="v in results" :key="v.plate" :class="{ clickable: !!v.owner }" @click="v.owner && router.push(`/citizens/${encodeURIComponent(v.owner)}`)">
-                    <td><span class="plate">{{ v.plate }}</span></td>
+                <tr v-for="v in results" :key="v.plate" class="clickable" @click="router.push(`/vehicles/${encodeURIComponent(v.plate)}`)">
+                    <td><span class="plate">{{ v.plate }}</span><span v-if="v.wanted" class="chip bad tiny">Fahndung</span></td>
                     <td class="muted">{{ modelName(v.model) }}</td>
                     <td class="muted">{{ typeName(v.type) }}</td>
                     <td>{{ v.ownerName ?? '–' }}</td>
@@ -69,6 +71,11 @@ onMounted(search);
 </template>
 
 <style scoped>
+.tiny {
+    height: 20px;
+    font-size: 11px;
+    margin-left: 8px;
+}
 .page {
     padding: var(--s6) var(--s6) var(--s7);
     max-width: 1000px;

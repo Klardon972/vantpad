@@ -52,13 +52,14 @@ export interface PermissionInfo {
 
 export const PERMISSIONS: PermissionInfo[] = [
     { id: 'citizens.view', module: 'citizens', label: 'Bürgerdaten ansehen', level: 0 },
-    { id: 'citizens.edit', module: 'citizens', label: 'Bürgerdaten bearbeiten', level: 1 },
+    { id: 'citizens.edit', module: 'citizens', label: 'Punkte, Blutgruppe und Foto ändern', level: 1 },
     { id: 'citizens.notes', module: 'citizens', label: 'Vermerke anlegen', level: 0 },
-    { id: 'citizens.licenses', module: 'citizens', label: 'Lizenzen verwalten', level: 2 },
-    { id: 'citizens.wanted', module: 'citizens', label: 'Fahndungsstatus setzen', level: 1 },
+    { id: 'citizens.wanted', module: 'citizens', label: 'Fahndung ausschreiben/aufheben', level: 1 },
+    { id: 'citizens.labels', module: 'citizens', label: 'Labels vergeben und entfernen', level: 1 },
+    { id: 'citizens.labels_manage', module: 'citizens', label: 'Labels anlegen und verwalten', level: 3 },
 
     { id: 'vehicles.view', module: 'vehicles', label: 'Fahrzeuge ansehen', level: 0 },
-    { id: 'vehicles.edit', module: 'vehicles', label: 'Fahrzeugstatus bearbeiten', level: 1 },
+    { id: 'vehicles.edit', module: 'vehicles', label: 'Fahrzeugfahndung und Vermerke', level: 1 },
 
     { id: 'documents.view', module: 'documents', label: 'Dokumente ansehen', level: 0 },
     { id: 'documents.create', module: 'documents', label: 'Dokumente erstellen', level: 0 },
