@@ -1,0 +1,45 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { DbConfig } from './db/pool.js';
+import type { FrameworkId } from './framework/types.js';
+
+/**
+ * Lokale Konfiguration (vantpad.config.json). Enthält nur, was vor der Datenbankverbindung nötig ist.
+ * Alles andere (Fraktionen, Module, Einstellungen) liegt in der Datenbank.
+ */
+export interface VantConfig {
+    port: number;
+    publicUrl: string;
+    db: DbConfig | null;
+    framework: FrameworkId | null;
+    /** Gemeinsames Geheimnis zwischen FiveM-Resource und VantPad-Server. */
+    serverToken: string;
+    setupComplete: boolean;
+}
+
+export function configPath() {
+    return resolve(process.env.VANTPAD_CONFIG ?? 'vantpad.config.json');
+}
+
+export function loadConfig(): VantConfig {
+    const CONFIG_PATH = configPath();
+    const defaults: VantConfig = {
+        port: Number(process.env.PORT ?? 8420),
+        publicUrl: process.env.VANTPAD_URL ?? 'http://localhost:8420',
+        db: null,
+        framework: null,
+        serverToken: randomBytes(24).toString('base64url'),
+        setupComplete: false,
+    };
+    if (!existsSync(CONFIG_PATH)) {
+        saveConfig(defaults);
+        return defaults;
+    }
+    const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    return { ...defaults, ...raw };
+}
+
+export function saveConfig(cfg: VantConfig) {
+    writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
+}

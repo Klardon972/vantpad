@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.tools/
+server/vantpad.config.json
+server/setup-token.txt
+*.log

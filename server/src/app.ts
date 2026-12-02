@@ -1,0 +1,53 @@
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import Fastify from 'fastify';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ZodError } from 'zod';
+import { HttpError, type AppContext } from './context.js';
+import { explainDbError } from './db/pool.js';
+import { authRoutes } from './routes/auth.js';
+import { dashboardRoutes } from './routes/dashboard.js';
+import { factionRoutes } from './routes/factions.js';
+import { fivemRoutes } from './routes/fivem.js';
+import { setupRoutes } from './routes/setup.js';
+
+export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDist?: string } = {}) {
+    const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 2 * 1024 * 1024, trustProxy: true });
+    await app.register(cors, { origin: true });
+
+    app.setErrorHandler((err, req, reply) => {
+        if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
+        if (err instanceof ZodError) {
+            const first = err.issues[0];
+            return reply.status(400).send({ error: `Ungültige Eingabe${first?.path.length ? ` (${first.path.join('.')})` : ''}: ${first?.message}`, issues: err.issues });
+        }
+        const e = err as { code?: string; statusCode?: number; message?: string };
+        if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: e.message });
+        if (e.code?.startsWith('ER_') || e.code?.startsWith('E')) {
+            req.log.error(err);
+            return reply.status(500).send({ error: `Datenbankfehler: ${explainDbError(err)}` });
+        }
+        req.log.error(err);
+        return reply.status(500).send({ error: 'Interner Fehler. Details stehen im Serverprotokoll.' });
+    });
+
+    app.get('/api/health', async () => ({ ok: true, setupComplete: ctx.config.setupComplete }));
+
+    setupRoutes(app, ctx);
+    authRoutes(app, ctx);
+    factionRoutes(app, ctx);
+    dashboardRoutes(app, ctx);
+    fivemRoutes(app, ctx, () => {});
+
+    const dist = opts.webDist ?? resolve('../web/dist');
+    if (existsSync(dist)) {
+        await app.register(fastifyStatic, { root: dist, wildcard: false });
+        // Single-Page-App: alle unbekannten Nicht-API-Pfade liefern index.html
+        app.setNotFoundHandler((req, reply) => {
+            if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Nicht gefunden.' });
+            return reply.sendFile('index.html');
+        });
+    }
+    return app;
+}

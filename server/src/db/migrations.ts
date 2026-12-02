@@ -1,0 +1,224 @@
+import { createHash } from 'node:crypto';
+import type { Pool, Row } from './pool.js';
+
+/**
+ * Migrationen. Regeln:
+ * - Nur eigene Tabellen mit Präfix `vp_` anlegen oder ändern. Framework-Tabellen (users, players, ...) werden nie verändert.
+ * - Jede Migration ist idempotent (IF NOT EXISTS), damit eine abgebrochene Einrichtung gefahrlos wiederholt werden kann.
+ * - Bereits angewendete Migrationen werden nie geändert, sondern durch neue ergänzt (Prüfsumme wird kontrolliert).
+ */
+export interface Migration {
+    id: number;
+    name: string;
+    up: string[];
+}
+
+export const migrations: Migration[] = [
+    {
+        id: 1,
+        name: 'grundlage',
+        up: [
+            `CREATE TABLE IF NOT EXISTS vp_settings (
+                k VARCHAR(64) NOT NULL PRIMARY KEY,
+                v JSON NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_factions (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                job VARCHAR(50) NOT NULL,
+                label VARCHAR(100) NOT NULL,
+                short_label VARCHAR(20) NULL,
+                color VARCHAR(16) NOT NULL DEFAULT '#5b8cff',
+                template VARCHAR(32) NOT NULL DEFAULT 'custom',
+                modules JSON NOT NULL,
+                settings JSON NOT NULL,
+                enabled TINYINT(1) NOT NULL DEFAULT 1,
+                source ENUM('framework','manual') NOT NULL DEFAULT 'framework',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_job (job)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_ranks (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                grade INT NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                label VARCHAR(100) NOT NULL,
+                sort INT NOT NULL DEFAULT 0,
+                source ENUM('framework','manual') NOT NULL DEFAULT 'framework',
+                missing_in_framework TINYINT(1) NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_rank (faction_id, grade),
+                CONSTRAINT fk_rank_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_rank_permissions (
+                rank_id INT UNSIGNED NOT NULL,
+                perm VARCHAR(64) NOT NULL,
+                PRIMARY KEY (rank_id, perm),
+                CONSTRAINT fk_rp_rank FOREIGN KEY (rank_id) REFERENCES vp_ranks(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_user_permissions (
+                identifier VARCHAR(64) NOT NULL,
+                perm VARCHAR(64) NOT NULL,
+                mode ENUM('grant','deny') NOT NULL,
+                reason VARCHAR(255) NULL,
+                created_by VARCHAR(64) NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (identifier, perm)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_accounts (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                license VARCHAR(64) NULL,
+                username VARCHAR(32) NULL,
+                password_hash VARCHAR(255) NULL,
+                superadmin TINYINT(1) NOT NULL DEFAULT 0,
+                last_char VARCHAR(64) NULL,
+                prefs JSON NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                last_login TIMESTAMP NULL,
+                UNIQUE KEY uq_license (license),
+                UNIQUE KEY uq_username (username)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_sessions (
+                token_hash CHAR(64) NOT NULL PRIMARY KEY,
+                account_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NULL,
+                ingame TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP NOT NULL,
+                KEY idx_account (account_id),
+                CONSTRAINT fk_session_account FOREIGN KEY (account_id) REFERENCES vp_accounts(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_login_tokens (
+                token_hash CHAR(64) NOT NULL PRIMARY KEY,
+                license VARCHAR(64) NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                expires_at TIMESTAMP NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_audit (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                actor VARCHAR(64) NULL,
+                actor_type ENUM('user','system','automation','fivem') NOT NULL,
+                action VARCHAR(64) NOT NULL,
+                target_type VARCHAR(32) NULL,
+                target_id VARCHAR(64) NULL,
+                faction_id INT UNSIGNED NULL,
+                data JSON NULL,
+                KEY idx_at (at),
+                KEY idx_faction (faction_id, at),
+                KEY idx_target (target_type, target_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_proposals (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                kind VARCHAR(32) NOT NULL,
+                dedupe_key VARCHAR(128) NOT NULL,
+                faction_id INT UNSIGNED NULL,
+                title VARCHAR(255) NOT NULL,
+                payload JSON NOT NULL,
+                status ENUM('pending','applied','rejected') NOT NULL DEFAULT 'pending',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                decided_by VARCHAR(64) NULL,
+                decided_at TIMESTAMP NULL,
+                open_key VARCHAR(128) NULL,
+                KEY idx_status (status),
+                UNIQUE KEY uq_open (open_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_members (
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                grade INT NOT NULL,
+                joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                left_at TIMESTAMP NULL,
+                PRIMARY KEY (faction_id, identifier),
+                CONSTRAINT fk_member_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_member_history (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                kind ENUM('hired','left','promoted','demoted','note','absence') NOT NULL,
+                old_grade INT NULL,
+                new_grade INT NULL,
+                text TEXT NULL,
+                actor VARCHAR(64) NULL,
+                actor_type ENUM('user','system','automation','fivem') NOT NULL DEFAULT 'automation',
+                at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_member (faction_id, identifier, at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Nur im Standalone-Modus genutzt: Bürger und Fahrzeuge kommen dann von der FiveM-Resource.
+            `CREATE TABLE IF NOT EXISTS vp_citizens (
+                identifier VARCHAR(64) NOT NULL PRIMARY KEY,
+                firstname VARCHAR(50) NOT NULL DEFAULT '',
+                lastname VARCHAR(50) NOT NULL DEFAULT '',
+                dateofbirth VARCHAR(10) NULL,
+                sex CHAR(1) NULL,
+                height INT NULL,
+                phone VARCHAR(20) NULL,
+                job VARCHAR(50) NOT NULL DEFAULT 'unemployed',
+                job_grade INT NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_name (lastname, firstname),
+                KEY idx_job (job)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_vehicles (
+                plate VARCHAR(16) NOT NULL PRIMARY KEY,
+                owner VARCHAR(64) NULL,
+                model VARCHAR(64) NULL,
+                type VARCHAR(20) NULL,
+                KEY idx_owner (owner)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_framework_jobs (
+                name VARCHAR(50) NOT NULL PRIMARY KEY,
+                label VARCHAR(100) NOT NULL,
+                grades JSON NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
+];
+
+function checksum(m: Migration): string {
+    return createHash('sha256').update(m.up.join('\n')).digest('hex');
+}
+
+export interface MigrationReport {
+    applied: string[];
+    skipped: string[];
+    existingTables: string[];
+}
+
+export async function runMigrations(pool: Pool, log: (msg: string) => void = () => {}): Promise<MigrationReport> {
+    await pool.query(`CREATE TABLE IF NOT EXISTS vp_migrations (
+        id INT UNSIGNED NOT NULL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        checksum CHAR(64) NOT NULL,
+        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+    const [tables] = await pool.query<Row[]>(
+        "SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'vp\\_%'",
+    );
+    const existingTables = tables.map((r) => String(r.t));
+
+    const [done] = await pool.query<Row[]>('SELECT id, name, checksum FROM vp_migrations');
+    const doneById = new Map(done.map((r) => [Number(r.id), String(r.checksum)]));
+
+    const report: MigrationReport = { applied: [], skipped: [], existingTables };
+    for (const m of migrations) {
+        const sum = checksum(m);
+        const prev = doneById.get(m.id);
+        if (prev) {
+            if (prev !== sum) {
+                throw new Error(`Migration ${m.id} (${m.name}) wurde nach dem Anwenden verändert. Bitte eine neue Migration anlegen.`);
+            }
+            report.skipped.push(m.name);
+            continue;
+        }
+        log(`Migration ${m.id}: ${m.name}`);
+        for (const stmt of m.up) {
+            await pool.query(stmt);
+        }
+        await pool.query('INSERT INTO vp_migrations (id, name, checksum) VALUES (?, ?, ?)', [m.id, m.name, sum]);
+        report.applied.push(m.name);
+    }
+    return report;
+}

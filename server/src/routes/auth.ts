@@ -1,0 +1,114 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { audit } from '../core/audit.js';
+import { accountForLicense, authenticate, createSession, sha256, verifyPassword } from '../core/auth.js';
+import { MODULES, PERMISSIONS } from '../core/permissions.js';
+import { HttpError, type AppContext } from '../context.js';
+import type { Row } from '../db/pool.js';
+
+// Einfache Bremse gegen Passwortraten: max. 10 Versuche pro IP in 10 Minuten
+const attempts = new Map<string, { n: number; until: number }>();
+function limit(ip: string) {
+    const now = Date.now();
+    const a = attempts.get(ip);
+    if (!a || a.until < now) {
+        attempts.set(ip, { n: 1, until: now + 600_000 });
+        return;
+    }
+    if (++a.n > 10) throw new HttpError(429, 'Zu viele Anmeldeversuche. Bitte warte einige Minuten.');
+}
+
+export function authRoutes(app: FastifyInstance, ctx: AppContext) {
+    app.post('/api/auth/login', async (req) => {
+        limit(req.ip);
+        const body = z.object({ username: z.string().min(1), password: z.string().min(1) }).parse(req.body);
+        const pool = ctx.requirePool();
+        const [rows] = await pool.query<Row[]>('SELECT id, password_hash, license FROM vp_accounts WHERE username = ?', [body.username]);
+        const acc = rows[0];
+        if (!acc?.password_hash || !(await verifyPassword(acc.password_hash, body.password))) {
+            throw new HttpError(401, 'Benutzername oder Passwort ist falsch.');
+        }
+        const [last] = await pool.query<Row[]>('SELECT last_char FROM vp_accounts WHERE id = ?', [acc.id]);
+        const token = await createSession(ctx, Number(acc.id), last[0]?.last_char ?? null, false);
+        return { token };
+    });
+
+    /** Anmeldung aus dem Ingame-Tablet: Einmal-Token, den die FiveM-Resource für den Spieler erzeugt hat. */
+    app.post('/api/auth/ingame', async (req) => {
+        const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
+        const pool = ctx.requirePool();
+        const [rows] = await pool.query<Row[]>('SELECT license, identifier FROM vp_login_tokens WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP()', [sha256(token)]);
+        await pool.query('DELETE FROM vp_login_tokens WHERE token_hash = ? OR expires_at < UTC_TIMESTAMP()', [sha256(token)]);
+        const lt = rows[0];
+        if (!lt) throw new HttpError(401, 'Der Anmeldelink ist abgelaufen. Öffne das Tablet erneut.');
+        const acc = await accountForLicense(ctx, String(lt.license));
+        await pool.query('UPDATE vp_accounts SET last_char = ? WHERE id = ?', [lt.identifier, acc.id]);
+        return { token: await createSession(ctx, acc.id, String(lt.identifier), true) };
+    });
+
+    app.post('/api/auth/logout', async (req) => {
+        const { session } = await authenticate(ctx, req);
+        await ctx.requirePool().query('DELETE FROM vp_sessions WHERE token_hash = ?', [session.tokenHash]);
+        return { ok: true };
+    });
+
+    /** Alles, was die Oberfläche nach dem Start braucht, in einer Anfrage. */
+    app.get('/api/auth/me', async (req) => {
+        const { session, access } = await authenticate(ctx, req);
+        const pool = ctx.requirePool();
+        const [prefRows] = await pool.query<Row[]>('SELECT prefs FROM vp_accounts WHERE id = ?', [session.accountId]);
+        const prefs = prefRows[0]?.prefs ? (typeof prefRows[0].prefs === 'string' ? JSON.parse(prefRows[0].prefs) : prefRows[0].prefs) : {};
+        const characters = session.license && ctx.adapter ? await ctx.adapter.charactersOf(session.license) : [];
+        return {
+            account: { id: session.accountId, username: session.username, superadmin: session.superadmin, ingame: session.ingame },
+            citizen: access.citizen,
+            faction: access.faction,
+            rank: access.rank,
+            perms: [...access.perms],
+            modules: access.superadmin && !access.faction ? MODULES.map((m) => m.id) : (access.faction?.modules ?? []),
+            characters: session.ingame ? [] : characters,
+            prefs,
+            framework: ctx.config.framework,
+        };
+    });
+
+    /** Charakter wählen (nur Weblogin; ingame ist der Charakter durch das Spiel festgelegt). */
+    app.post('/api/auth/character', async (req) => {
+        const { session } = await authenticate(ctx, req);
+        if (session.ingame) throw new HttpError(400, 'Im Spiel wird der Charakter automatisch gewählt.');
+        const { identifier } = z.object({ identifier: z.string().nullable() }).parse(req.body);
+        const pool = ctx.requirePool();
+        if (identifier) {
+            const chars = session.license && ctx.adapter ? await ctx.adapter.charactersOf(session.license) : [];
+            if (!chars.some((c) => c.identifier === identifier)) throw new HttpError(403, 'Dieser Charakter gehört nicht zu deinem Konto.');
+        }
+        await pool.query('UPDATE vp_sessions SET identifier = ? WHERE token_hash = ?', [identifier, session.tokenHash]);
+        await pool.query('UPDATE vp_accounts SET last_char = ? WHERE id = ?', [identifier, session.accountId]);
+        return { ok: true };
+    });
+
+    /** Persönliche Einstellungen (Design, Akzentfarbe, Widgets, Schnellzugriffe). Wird automatisch gespeichert. */
+    app.put('/api/auth/prefs', async (req) => {
+        const { session } = await authenticate(ctx, req);
+        const prefs = z
+            .object({
+                theme: z.enum(['dark', 'light', 'system']).optional(),
+                accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+                density: z.enum(['compact', 'comfortable']).optional(),
+                widgets: z.array(z.string().max(32)).max(20).optional(),
+                navOrder: z.array(z.string().max(32)).max(30).optional(),
+                pinned: z.array(z.object({ label: z.string().max(40), to: z.string().max(200) })).max(12).optional(),
+            })
+            .strict()
+            .parse(req.body);
+        await ctx.requirePool().query('UPDATE vp_accounts SET prefs = ? WHERE id = ?', [JSON.stringify(prefs), session.accountId]);
+        return { ok: true };
+    });
+
+    app.get('/api/catalog', async (req) => {
+        await authenticate(ctx, req);
+        return { modules: MODULES, permissions: PERMISSIONS };
+    });
+
+    void audit;
+}
