@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8" />
+        <title>VantPad</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: transparent;
+                font: 14px 'Segoe UI', system-ui, sans-serif;
+                overflow: hidden;
+            }
+            #frame {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                width: min(1440px, 86vw);
+                height: min(900px, 84vh);
+                transform: translate(-50%, -50%) scale(0.98);
+                opacity: 0;
+                pointer-events: none;
+                border-radius: 18px;
+                overflow: hidden;
+                background: #0f1114;
+                box-shadow:
+                    0 0 0 1px rgba(255, 255, 255, 0.08),
+                    0 40px 120px -20px rgba(0, 0, 0, 0.7);
+                transition:
+                    opacity 0.16s ease,
+                    transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+            }
+            body.open #frame {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+                pointer-events: auto;
+            }
+            iframe {
+                width: 100%;
+                height: 100%;
+                border: 0;
+                display: block;
+            }
+            #msg {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                align-items: center;
+                justify-content: center;
+                color: #a3abb7;
+            }
+            #msg button {
+                height: 34px;
+                padding: 0 14px;
+                border-radius: 6px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                background: #1d2127;
+                color: #e6e9ee;
+                font: inherit;
+                cursor: pointer;
+            }
+            .hidden {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="frame">
+            <div id="msg"><span id="msgText">Verbinde mit VantPad…</span><button id="retry" class="hidden">Erneut versuchen</button></div>
+            <iframe id="pad" class="hidden" allow="clipboard-write"></iframe>
+        </div>
+        <script>
+            const res = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'vantpad';
+            const nui = (name, data) => fetch(`https://${res}/${name}`, { method: 'POST', body: JSON.stringify(data || {}) }).catch(() => {});
+            const pad = document.getElementById('pad');
+            const msg = document.getElementById('msg');
+            const msgText = document.getElementById('msgText');
+            const retry = document.getElementById('retry');
+
+            window.addEventListener('message', (e) => {
+                const d = e.data || {};
+                if (d.type === 'open') document.body.classList.add('open');
+                else if (d.type === 'close') document.body.classList.remove('open');
+                else if (d.type === 'load') {
+                    pad.src = d.url;
+                    pad.classList.remove('hidden');
+                    msg.classList.add('hidden');
+                } else if (d.type === 'error') {
+                    msgText.textContent = d.message;
+                    retry.classList.remove('hidden');
+                    msg.classList.remove('hidden');
+                    pad.classList.add('hidden');
+                } else if (d.type === 'vantpad:close') {
+                    // Nachricht aus der Weboberfläche (Esc)
+                    nui('close');
+                }
+            });
+
+            retry.onclick = () => {
+                msgText.textContent = 'Verbinde mit VantPad…';
+                retry.classList.add('hidden');
+                nui('relogin');
+            };
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') nui('close');
+            });
+        </script>
+    </body>
+</html>
