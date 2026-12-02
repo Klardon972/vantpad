@@ -45,6 +45,11 @@ export interface FrameworkAdapter {
     licensesOf(identifier: string): Promise<{ type: string; label: string }[]>;
     /** Alle Charaktere eines FiveM-Accounts (license:xxxx). */
     charactersOf(license: string): Promise<Citizen[]>;
+    /**
+     * Job und Rang eines Charakters in der Datenbank setzen (nur für Spieler, die nicht online sind –
+     * bei Online-Spielern ist der Zustand im Spiel maßgeblich, dort setzt die Resource den Job).
+     */
+    setJob(identifier: string, job: string, grade: number, labels: { job: string; grade: string }): Promise<boolean>;
 }
 
 /** "license:abc" -> "abc" */

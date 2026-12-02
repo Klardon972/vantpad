@@ -81,7 +81,10 @@ export const PERMISSIONS: PermissionInfo[] = [
     { id: 'staff.notes', module: 'staff', label: 'Interne Personalnotizen', level: 3 },
     { id: 'staff.hire', module: 'staff', label: 'Mitarbeiter einstellen/entlassen', level: 4, critical: true },
     { id: 'staff.promote', module: 'staff', label: 'Mitarbeiter befördern/degradieren', level: 3, critical: true },
-    { id: 'staff.absences', module: 'staff', label: 'Abwesenheiten verwalten', level: 2 },
+    { id: 'staff.absences', module: 'staff', label: 'Abwesenheiten anderer verwalten', level: 2 },
+    { id: 'staff.labels', module: 'staff', label: 'Kollegen-Labels und Namenszusätze verwalten', level: 3 },
+    { id: 'staff.conduct', module: 'staff', label: 'Führungsregister ansehen und führen', level: 3 },
+    { id: 'staff.motd', module: 'staff', label: 'Tagesmeldung und Funkfrequenz setzen', level: 3 },
 
     { id: 'timeclock.own', module: 'timeclock', label: 'Eigene Dienstzeiten sehen', level: 0 },
     { id: 'timeclock.all', module: 'timeclock', label: 'Dienstzeiten aller sehen', level: 2 },

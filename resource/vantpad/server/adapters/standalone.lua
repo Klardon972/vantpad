@@ -31,13 +31,20 @@ end
 local emitFn
 function A.listen(emit) emitFn = emit end
 
-exports('setPlayerJob', function(src, job, grade, onDuty)
+local function setPlayerJob(src, job, grade, onDuty)
     local old = state[src]
     state[src] = { job = job, grade = tonumber(grade) or 0, onDuty = onDuty ~= false }
     if emitFn then
         emitFn('job', { identifier = VP.license(src), job = job, grade = tonumber(grade) or 0, oldJob = old and old.job, oldGrade = old and old.grade })
     end
-end)
+    -- andere Resources (eigenes Jobsystem) informieren
+    TriggerEvent('vantpad:jobChanged', src, job, tonumber(grade) or 0)
+end
+exports('setPlayerJob', setPlayerJob)
+
+function A.setJob(src, job, grade)
+    setPlayerJob(src, job, grade, false)
+end
 
 AddEventHandler('playerDropped', function()
     state[source] = nil

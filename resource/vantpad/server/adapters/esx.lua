@@ -44,6 +44,11 @@ function A.player(src)
     }
 end
 
+function A.setJob(src, job, grade)
+    local x = ESX.GetPlayerFromId(src)
+    if x and x.setJob then x.setJob(job, grade) end
+end
+
 function A.listen(emit)
     AddEventHandler('esx:setJob', function(src, job, lastJob)
         local p = A.player(src)

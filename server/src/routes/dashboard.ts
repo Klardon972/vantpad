@@ -43,7 +43,7 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
                 roster: access.perms.has('staff.view') ? roster : [],
             };
             if (access.perms.has('staff.view')) {
-                [history] = await pool.query<Row[]>('SELECT * FROM vp_member_history WHERE faction_id = ? ORDER BY at DESC LIMIT 8', [faction.id]);
+                [history] = await pool.query<Row[]>("SELECT * FROM vp_member_history WHERE faction_id = ? AND kind IN ('hired','left','promoted','demoted') ORDER BY at DESC, id DESC LIMIT 8", [faction.id]);
             }
         }
 

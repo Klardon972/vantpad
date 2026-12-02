@@ -115,6 +115,11 @@ export function createEsxAdapter(pool: Pool, cols: Map<string, Set<string>>): Fr
             );
             return rows.map(toCitizen);
         },
+
+        async setJob(identifier, job, grade) {
+            const [r] = await pool.query<any>('UPDATE users SET job = ?, job_grade = ? WHERE identifier = ?', [job, grade, identifier]);
+            return r.affectedRows > 0;
+        },
     };
 }
 

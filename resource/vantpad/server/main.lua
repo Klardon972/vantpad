@@ -173,6 +173,11 @@ function VP.runCommands(list)
                 TriggerClientEvent('vantpad:notify', src, c.title, c.text)
             elseif c.type == 'waypoint' then
                 TriggerClientEvent('vantpad:waypoint', src, c.x, c.y, c.label)
+            elseif c.type == 'setjob' then
+                -- Einstellen, Befördern, Entlassen aus dem Tablet: über das Framework, damit alle Scripts es mitbekommen
+                if adapter.setJob then adapter.setJob(src, c.job, tonumber(c.grade) or 0) end
+            elseif c.type == 'radio' then
+                TriggerClientEvent('vantpad:radio', src, c.frequency)
             end
         end
     end

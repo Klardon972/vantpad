@@ -69,6 +69,20 @@ RegisterNetEvent('vantpad:waypoint', function(x, y)
     SetNewWaypoint(x + 0.0, y + 0.0)
 end)
 
+-- Funkfrequenz der Fraktion aus dem Tablet beitreten (pma-voice, sonst Ereignis für eigene Funk-Scripts)
+RegisterNetEvent('vantpad:radio', function(frequency)
+    local channel = tonumber(frequency)
+    if GetResourceState('pma-voice') == 'started' and channel then
+        exports['pma-voice']:setRadioChannel(channel)
+        exports['pma-voice']:setVoiceProperty('radioEnabled', true)
+    else
+        TriggerEvent('vantpad:radioFrequency', frequency)
+    end
+    BeginTextCommandThefeedPost('STRING')
+    AddTextComponentSubstringPlayerName('Funk: ' .. tostring(frequency))
+    EndTextCommandThefeedPostTicker(false, true)
+end)
+
 if Config.PanicCommand then
     RegisterCommand(Config.PanicCommand, function() TriggerServerEvent('vantpad:panic') end, false)
     if Config.PanicKey then RegisterKeyMapping(Config.PanicCommand, 'VantPad-Panikknopf', 'keyboard', Config.PanicKey) end

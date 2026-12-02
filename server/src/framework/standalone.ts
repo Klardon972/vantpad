@@ -71,5 +71,9 @@ export function createStandaloneAdapter(pool: Pool, fivemJobs: () => FrameworkJo
             const [rows] = await pool.query<Row[]>('SELECT * FROM vp_citizens WHERE identifier = ? OR identifier LIKE ?', [license, `%${hash}`]);
             return rows.map(toCitizen);
         },
+        async setJob(identifier, job, grade) {
+            const [r] = await pool.query<any>('UPDATE vp_citizens SET job = ?, job_grade = ? WHERE identifier = ?', [job, grade, identifier]);
+            return r.affectedRows > 0;
+        },
     };
 }

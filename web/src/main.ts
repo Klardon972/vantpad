@@ -32,6 +32,7 @@ const router = createRouter({
         { path: '/laws/calculator', component: () => import('./pages/PenaltyCalculator.vue') },
         { path: '/laws/:slug', component: () => import('./pages/Laws.vue') },
         { path: '/staff', component: () => import('./pages/Staff.vue') },
+        { path: '/staff/:identifier', component: () => import('./pages/StaffProfile.vue') },
         { path: '/factions', component: () => import('./pages/Factions.vue') },
         { path: '/factions/:id', component: () => import('./pages/FactionDetail.vue') },
         { path: '/automation', component: () => import('./pages/Automation.vue') },

@@ -225,6 +225,9 @@ export async function syncWithFramework(ctx: AppContext): Promise<SyncReport> {
     return report;
 }
 
+/** Kennzeichnung in der Personalhistorie für Mitarbeiter, die bei der Einrichtung schon da waren. */
+export const INITIAL_IMPORT = 'Bestand bei Einrichtung';
+
 /** Gleicht die Mitarbeiterliste ab und schreibt Einstellung, Austritt, Beförderung in die Personalhistorie. */
 async function syncMembers(pool: Pool, factionId: number, current: { identifier: string; jobGrade: number }[]) {
     const [rows] = await pool.query<Row[]>('SELECT identifier, grade, left_at FROM vp_members WHERE faction_id = ?', [factionId]);
@@ -233,6 +236,8 @@ async function syncMembers(pool: Pool, factionId: number, current: { identifier:
     let hired = 0,
         left = 0,
         gradeChanges = 0;
+    // Erster Abgleich einer Fraktion: vorhandene Mitarbeiter als Bestand übernehmen, nicht als Neueinstellung zählen
+    const initial = rows.length === 0;
 
     for (const c of current) {
         const k = known.get(c.identifier);
@@ -241,7 +246,12 @@ async function syncMembers(pool: Pool, factionId: number, current: { identifier:
                 'INSERT INTO vp_members (faction_id, identifier, grade) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE grade = VALUES(grade), left_at = NULL, joined_at = CURRENT_TIMESTAMP',
                 [factionId, c.identifier, c.jobGrade],
             );
-            await pool.query("INSERT INTO vp_member_history (faction_id, identifier, kind, new_grade) VALUES (?, ?, 'hired', ?)", [factionId, c.identifier, c.jobGrade]);
+            await pool.query("INSERT INTO vp_member_history (faction_id, identifier, kind, new_grade, text) VALUES (?, ?, 'hired', ?, ?)", [
+                factionId,
+                c.identifier,
+                c.jobGrade,
+                initial ? INITIAL_IMPORT : null,
+            ]);
             hired++;
         } else if (Number(k.grade) !== c.jobGrade) {
             await pool.query('UPDATE vp_members SET grade = ? WHERE faction_id = ? AND identifier = ?', [c.jobGrade, factionId, c.identifier]);

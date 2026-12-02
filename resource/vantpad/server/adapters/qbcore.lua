@@ -49,6 +49,11 @@ function A.player(src)
     }
 end
 
+function A.setJob(src, job, grade)
+    local p = QB.Functions.GetPlayer(src)
+    if p then p.Functions.SetJob(job, grade) end
+end
+
 function A.listen(emit)
     AddEventHandler('QBCore:Server:OnJobUpdate', function(src, job)
         local p = A.player(src)

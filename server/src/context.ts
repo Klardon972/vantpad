@@ -24,7 +24,9 @@ export interface FivemState {
 
 export type FivemCommand =
     | { identifier: string; type: 'notify'; title: string; text: string }
-    | { identifier: string; type: 'waypoint'; x: number; y: number; label?: string };
+    | { identifier: string; type: 'waypoint'; x: number; y: number; label?: string }
+    | { identifier: string; type: 'setjob'; job: string; grade: number }
+    | { identifier: string; type: 'radio'; frequency: string };
 
 export interface OnlinePlayer {
     source: number;

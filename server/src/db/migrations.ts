@@ -791,6 +791,68 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 8,
+        name: 'personal',
+        up: [
+            `CREATE TABLE IF NOT EXISTS vp_member_props (
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                absence_from DATE NULL,
+                absence_to DATE NULL,
+                absence_reason VARCHAR(255) NULL,
+                note TEXT NULL,
+                name_prefix VARCHAR(30) NULL,
+                name_suffix VARCHAR(30) NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (faction_id, identifier),
+                CONSTRAINT fk_mprops_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_colleague_labels (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                color VARCHAR(9) NOT NULL DEFAULT '#64748b',
+                sort INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_label (faction_id, name),
+                CONSTRAINT fk_clabel_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_member_labels (
+                label_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                PRIMARY KEY (label_id, identifier),
+                KEY idx_identifier (identifier),
+                CONSTRAINT fk_mlabel_label FOREIGN KEY (label_id) REFERENCES vp_colleague_labels(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `ALTER TABLE vp_member_history MODIFY kind ENUM('hired','left','promoted','demoted','note','absence','labels','name') NOT NULL`,
+            `ALTER TABLE vp_member_history ADD COLUMN IF NOT EXISTS reason VARCHAR(255) NULL, ADD COLUMN IF NOT EXISTS actor_name VARCHAR(120) NULL`,
+            `CREATE TABLE IF NOT EXISTS vp_conduct (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                type ENUM('neutral','positive','negative','warning','suspension','note') NOT NULL,
+                message TEXT NOT NULL,
+                expires_at DATE NULL,
+                draft TINYINT(1) NOT NULL DEFAULT 0,
+                creator VARCHAR(64) NOT NULL,
+                creator_name VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                deleted_by VARCHAR(64) NULL,
+                KEY idx_member (faction_id, identifier, created_at),
+                CONSTRAINT fk_conduct_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Bestehende Installationen: automatische Einstellungen aus dem ersten Abgleich als Bestand kennzeichnen (zählen nicht in der Statistik)
+            `UPDATE vp_member_history h JOIN (SELECT faction_id, MIN(at) AS first FROM vp_member_history GROUP BY faction_id) f
+                ON f.faction_id = h.faction_id AND h.at < DATE_ADD(f.first, INTERVAL 1 MINUTE)
+             SET h.text = 'Bestand bei Einrichtung' WHERE h.kind = 'hired' AND h.actor_type = 'automation' AND h.text IS NULL`,
+            // Neue Rechte an bestehende Ränge vergeben: wer Personalnotizen hatte, bekommt Labels, Register und MOTD
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'staff.labels' FROM vp_rank_permissions WHERE perm = 'staff.notes'`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'staff.conduct' FROM vp_rank_permissions WHERE perm = 'staff.notes'`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'staff.motd' FROM vp_rank_permissions WHERE perm = 'staff.notes'`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

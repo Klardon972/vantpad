@@ -127,5 +127,14 @@ export function createQbAdapter(pool: Pool, cols: Map<string, Set<string>>, five
             const [rows] = await pool.query<Row[]>(`SELECT ${SELECT} FROM players WHERE license = ? OR license = ?`, [`license:${hash}`, hash]);
             return rows.map(toCitizen);
         },
+
+        async setJob(identifier, job, grade, labels) {
+            // QBCore lädt players.job beim nächsten Login; isboss/payment ergänzt qb-core aus shared/jobs.lua
+            const [r] = await pool.query<any>(
+                `UPDATE players SET job = JSON_SET(COALESCE(job, '{}'), '$.name', ?, '$.label', ?, '$.onduty', false, '$.grade', JSON_OBJECT('name', ?, 'level', ?)) WHERE citizenid = ?`,
+                [job, labels.job, labels.grade, grade, identifier],
+            );
+            return r.affectedRows > 0;
+        },
     };
 }
