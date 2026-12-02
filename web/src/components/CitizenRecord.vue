@@ -75,6 +75,7 @@ const ACT: Record<string, (a: any) => string> = {
     label_removed: (a) => `Label „${a.data?.label}“ entfernt`,
     note_added: () => 'hat einen Vermerk angelegt',
     note_deleted: () => 'hat einen Vermerk gelöscht',
+    penalty: (a) => `hat eine Strafe berechnet: ${a.data?.summary} (${(a.data?.laws ?? []).join(', ')})`,
 };
 const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', '0+', '0-'];
 </script>

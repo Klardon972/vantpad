@@ -12,6 +12,7 @@ import { citizenFileRoutes } from './routes/citizenfile.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 import { documentRoutes, notificationRoutes } from './routes/documents.js';
+import { lawRoutes } from './routes/laws.js';
 import { livemapRoutes } from './routes/livemap.js';
 import { mailRoutes } from './routes/mail.js';
 import { factionRoutes } from './routes/factions.js';
@@ -54,6 +55,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     livemapRoutes(app, ctx);
     calendarRoutes(app, ctx);
     mailRoutes(app, ctx);
+    lawRoutes(app, ctx);
     notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 

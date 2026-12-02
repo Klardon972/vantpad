@@ -29,6 +29,7 @@ export const ALL_NAV: NavItem[] = [
     { id: 'timeclock', label: 'Dienstzeiten', to: '/timeclock', icon: 'timeclock', module: 'timeclock', perms: ['timeclock.own', 'timeclock.all'], ready: true },
     { id: 'calendar', label: 'Kalender', to: '/calendar', icon: 'calendar', module: 'calendar', perms: ['calendar.view'], ready: true },
     { id: 'mail', label: 'Nachrichten', to: '/mail', icon: 'mail', module: 'mail', perms: ['mail.use'], ready: true },
+    { id: 'laws', label: 'Gesetzbuch', to: '/laws', icon: 'laws', module: 'laws', perms: ['laws.view'], ready: true },
     { id: 'faction', label: 'Fraktion', to: '/factions/mine', icon: 'shield', perms: ['faction.ranks', 'faction.settings'], ready: true },
     { id: 'factions', label: 'Fraktionen', to: '/factions', icon: 'factions', admin: true, ready: true },
     { id: 'automation', label: 'Automatik', to: '/automation', icon: 'bolt', perms: ['faction.ranks', 'faction.audit'], ready: true },
