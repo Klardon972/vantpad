@@ -37,7 +37,13 @@ export function loadConfig(): VantConfig {
         return defaults;
     }
     const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
-    return { ...defaults, ...raw };
+    // Umgebungsvariablen (z. B. aus der systemd-Unit) haben Vorrang vor der gespeicherten Datei
+    return {
+        ...defaults,
+        ...raw,
+        ...(process.env.VANTPAD_URL ? { publicUrl: process.env.VANTPAD_URL } : {}),
+        ...(process.env.PORT ? { port: Number(process.env.PORT) } : {}),
+    };
 }
 
 export function saveConfig(cfg: VantConfig) {

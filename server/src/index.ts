@@ -26,7 +26,8 @@ async function main() {
     if (ctx.pool && ctx.config.setupComplete) await ctx.timeclock.watchdog(0).catch(() => {});
 
     const app = await buildApp(ctx, { logger: process.env.VANTPAD_DEBUG === '1' });
-    await app.listen({ port: ctx.config.port, host: '0.0.0.0' });
+    // Hinter einem Reverse-Proxy VANTPAD_HOST=127.0.0.1 setzen, dann ist der Port von außen nicht erreichbar
+    await app.listen({ port: ctx.config.port, host: process.env.VANTPAD_HOST ?? '0.0.0.0' });
 
     console.log(`\n  VantPad läuft auf ${ctx.config.publicUrl}`);
     console.log(`  Konfiguration: ${configPath()}`);
