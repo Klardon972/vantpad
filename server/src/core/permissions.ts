@@ -64,7 +64,8 @@ export const PERMISSIONS: PermissionInfo[] = [
     { id: 'documents.create', module: 'documents', label: 'Dokumente erstellen', level: 0 },
     { id: 'documents.edit_all', module: 'documents', label: 'Fremde Dokumente bearbeiten', level: 2 },
     { id: 'documents.delete', module: 'documents', label: 'Dokumente löschen', level: 3 },
-    { id: 'documents.templates', module: 'documents', label: 'Vorlagen verwalten', level: 3 },
+    { id: 'documents.templates', module: 'documents', label: 'Vorlagen und Kategorien verwalten', level: 3 },
+    { id: 'documents.pin_faction', module: 'documents', label: 'Dokumente für die ganze Fraktion anheften', level: 2 },
 
     { id: 'dispatch.view', module: 'dispatch', label: 'Einsätze ansehen', level: 0 },
     { id: 'dispatch.create', module: 'dispatch', label: 'Einsätze erstellen', level: 0 },

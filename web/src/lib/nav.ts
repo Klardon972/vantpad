@@ -21,7 +21,7 @@ export const ALL_NAV: NavItem[] = [
     { id: 'home', label: 'Übersicht', to: '/', icon: 'home', ready: true },
     { id: 'citizens', label: 'Bürger', to: '/citizens', icon: 'citizens', module: 'citizens', perms: ['citizens.view'], ready: true },
     { id: 'vehicles', label: 'Fahrzeuge', to: '/vehicles', icon: 'vehicles', module: 'vehicles', perms: ['vehicles.view'], ready: true },
-    { id: 'documents', label: 'Dokumente', to: '/documents', icon: 'documents', module: 'documents', perms: ['documents.view'], ready: false },
+    { id: 'documents', label: 'Dokumente', to: '/documents', icon: 'documents', module: 'documents', perms: ['documents.view'], ready: true },
     { id: 'dispatch', label: 'Leitstelle', to: '/dispatch', icon: 'dispatch', module: 'dispatch', perms: ['dispatch.view'], ready: false },
     { id: 'livemap', label: 'Livemap', to: '/livemap', icon: 'livemap', module: 'livemap', perms: ['livemap.view'], ready: false },
     { id: 'staff', label: 'Personal', to: '/staff', icon: 'staff', module: 'staff', perms: ['staff.view'], ready: true },

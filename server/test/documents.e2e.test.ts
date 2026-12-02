@@ -1,0 +1,283 @@
+/**
+ * End-to-End-Test des Dokumente-Moduls gegen eine echte MariaDB (ESX-Beispieldaten).
+ * Personen: Konstantin (police 4, Leitung), Lena (police 1), Jonas (ambulance 2), Mia (mechanic 0).
+ */
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import mysql from 'mysql2/promise';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '../..');
+const DB = { host: '127.0.0.1', port: 3307, user: 'root', password: 'vantpad' };
+const NAME = 'vp_e2e_docs';
+
+let app: any;
+let ctx: any;
+let setupToken: string;
+const tok: Record<string, Record<string, string>> = {};
+
+async function call(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+    const res = await app.inject({ method, url, payload: body as any, headers });
+    return { status: res.statusCode as number, body: res.json() as any };
+}
+const as = (who: string) => (method: string, url: string, body?: unknown) => call(method, url, body, tok[who]);
+
+beforeAll(async () => {
+    const conn = await mysql.createConnection({ ...DB, multipleStatements: true });
+    await conn.query(`DROP DATABASE IF EXISTS ${NAME}; CREATE DATABASE ${NAME}; USE ${NAME};`);
+    await conn.query(readFileSync(join(ROOT, 'scripts/fixtures/esx.sql'), 'utf8'));
+    await conn.end();
+
+    const dir = mkdtempSync(join(tmpdir(), 'vantpad-docs-'));
+    process.env.VANTPAD_CONFIG = join(dir, 'config.json');
+    process.chdir(dir);
+    const { AppContext } = await import('../src/context.js');
+    const { buildApp } = await import('../src/app.js');
+    const { ensureSetupToken } = await import('../src/routes/setup.js');
+    ctx = new AppContext();
+    app = await buildApp(ctx, { webDist: join(dir, 'none') });
+    setupToken = ensureSetupToken();
+
+    const s = { 'x-setup-token': setupToken };
+    expect((await call('POST', '/api/setup/db', { cfg: { ...DB, database: NAME } }, s)).status).toBe(200);
+    await call('POST', '/api/setup/migrate', {}, s);
+    await call('POST', '/api/setup/framework', { framework: 'esx' }, s);
+    const sug = (await call('GET', '/api/setup/factions', undefined, s)).body.suggestions;
+    await call('POST', '/api/setup/factions', { factions: sug.filter((x: any) => x.recommended) }, s);
+    await call('POST', '/api/setup/admin', { username: 'admin', password: 'geheim123' }, s);
+    await call('POST', '/api/setup/finish', {}, s);
+
+    const sv = { 'x-vantpad-token': ctx.config.serverToken };
+    const people: Record<string, string> = { chief: 'aaaa1111', lena: 'bbbb2222', jonas: 'cccc3333', mia: 'dddd4444' };
+    for (const [who, h] of Object.entries(people)) {
+        const lt = await call('POST', '/api/fivem/login-token', { license: `license:${h}`, identifier: `char1:${h}` }, sv);
+        const ig = await call('POST', '/api/auth/ingame', { token: lt.body.token });
+        tok[who] = { authorization: `Bearer ${ig.body.token}` };
+    }
+    const login = await call('POST', '/api/auth/login', { username: 'admin', password: 'geheim123' });
+    tok.admin = { authorization: `Bearer ${login.body.token}` };
+});
+
+afterAll(async () => {
+    await app?.close();
+    await ctx?.pool?.end();
+});
+
+describe('Dokumente', () => {
+    let categoryId: number;
+    let templateId: number;
+    let docId: number;
+
+    it('Leitung legt Kategorie und Vorlage an, Vorschau rendert Variablen', async () => {
+        const chief = as('chief');
+        const c = await chief('POST', '/api/documents/categories', { name: 'Strafanzeigen', color: '#f43f5e' });
+        expect(c.status).toBe(200);
+        categoryId = c.body.id;
+
+        // Einfacher Beamter darf keine Vorlagen anlegen
+        expect((await as('lena')('POST', '/api/documents/categories', { name: 'X' })).status).toBe(403);
+
+        const content = [
+            '# Strafanzeige',
+            'Aufgenommen von {{me.name}} ({{me.rank}}) am {{date}}.',
+            '## Beschuldigte',
+            '{{#citizens}}- {{name}}, geb. {{dob}}, Tel. {{phone}}',
+            '{{/citizens}}',
+            '{{#vehicle}}Fahrzeug: {{vehicle.plate}} ({{vehicle.type}}){{/vehicle}}{{^vehicle}}Kein Fahrzeug beteiligt.{{/vehicle}}',
+        ].join('\n');
+        const p = await chief('POST', '/api/documents/templates/preview', { contentTitle: 'Anzeige gegen {{citizen.name}}', content });
+        expect(p.body.unknown).toEqual([]);
+        expect(p.body.title).toBe('Anzeige gegen Mia Hoffmann');
+        expect(p.body.content).toContain('Aufgenommen von Konstantin Berger (Polizeipräsident)');
+        expect(p.body.content).toContain('- Jonas Weber, geb. 02.11.1988');
+        expect(p.body.content).toContain('Fahrzeug: LS 4021 (PKW)');
+
+        const bad = await chief('POST', '/api/documents/templates/preview', { content: '{{citizen.schuhgroesse}} {{#citizens}}offen' });
+        expect(bad.body.unknown).toContain('citizen.schuhgroesse');
+        expect(bad.body.unknown.some((u: string) => u.includes('Ende fehlt'))).toBe(true);
+
+        const t = await chief('POST', '/api/documents/templates', {
+            title: 'Strafanzeige',
+            categoryId,
+            contentTitle: 'Anzeige gegen {{citizen.name}}',
+            content,
+            state: 'In Bearbeitung',
+            requirements: { citizens: { min: 1, max: 3 }, vehicles: { min: 0, max: 1 }, documents: { min: 0, max: 0 } },
+            autoCloseDays: 14,
+        });
+        expect(t.status).toBe(200);
+        templateId = t.body.id;
+        const list = await as('lena')('GET', '/api/documents/templates');
+        expect(list.body.map((x: any) => x.id)).toContain(templateId);
+        // Andere Fraktion sieht die Vorlage nicht
+        expect((await as('jonas')('GET', '/api/documents/templates')).body.map((x: any) => x.id)).not.toContain(templateId);
+    });
+
+    it('Beamter erstellt Dokument aus Vorlage – automatisch befüllt und verknüpft', async () => {
+        const lena = as('lena');
+        const missing = await lena('POST', '/api/documents', { templateId, citizens: [] });
+        expect(missing.status).toBe(400);
+        expect(missing.body.error).toContain('mindestens 1');
+
+        const r = await lena('POST', '/api/documents', { templateId, citizens: ['char1:dddd4444'], vehicles: ['MIA2000'] });
+        expect(r.status).toBe(200);
+        docId = r.body.id;
+        const d = (await lena('GET', `/api/documents/${docId}`)).body;
+        expect(d.title).toBe('Anzeige gegen Mia Schulz');
+        expect(d.content).toContain('Aufgenommen von Lena Hoffmann (Polizeimeister)');
+        expect(d.content).toContain('- Mia Schulz, geb. 30.06.2000, Tel. 555-0104');
+        expect(d.content).toContain('Fahrzeug: MIA 2000 (PKW)');
+        expect(d.draft).toBe(true);
+        expect(d.state).toBe('In Bearbeitung');
+        expect(d.category.name).toBe('Strafanzeigen');
+        expect(d.relations.map((x: any) => `${x.kind}:${x.target}:${x.relation}`)).toEqual(['citizen:char1:dddd4444:targets', 'vehicle:MIA 2000:targets']);
+        expect(d.can.edit).toBe(true);
+    });
+
+    it('Entwürfe sind privat, Veröffentlichen gibt der eigenen Fraktion Zugriff', async () => {
+        expect((await as('jonas')('GET', `/api/documents/${docId}`)).status).toBe(404);
+        // Leitung mit „Fremde Dokumente bearbeiten“ sieht auch Entwürfe der eigenen Fraktion
+        expect((await as('chief')('GET', `/api/documents/${docId}`)).body.level).toBe(5);
+
+        const lena = as('lena');
+        const d = (await lena('GET', `/api/documents/${docId}`)).body;
+        expect((await lena('PUT', `/api/documents/${docId}`, { title: d.title, content: d.content + '\n\nErgänzung.', categoryId, state: d.state, draft: false })).status).toBe(200);
+
+        const jonas = await as('jonas')('GET', `/api/documents/${docId}`);
+        expect(jonas.body.noAccess).toBe(true);
+        expect((await as('jonas')('GET', '/api/documents')).body.items.map((x: any) => x.id)).not.toContain(docId);
+        expect((await as('mia')('GET', '/api/documents')).body.items.map((x: any) => x.id)).not.toContain(docId);
+        const chiefList = (await as('chief')('GET', '/api/documents?q=Schulz')).body.items;
+        expect(chiefList.map((x: any) => x.id)).toContain(docId);
+    });
+
+    it('Zugriffsanfrage: beantragen, benachrichtigen, genehmigen, kommentieren', async () => {
+        const jonas = as('jonas');
+        const lena = as('lena');
+        expect((await jonas('POST', `/api/documents/${docId}/requests`, { kind: 'access', message: 'Patientin aus dem Einsatz' })).status).toBe(200);
+        expect((await jonas('POST', `/api/documents/${docId}/requests`, { kind: 'access' })).status).toBe(409);
+        expect((await jonas('GET', `/api/documents/${docId}`)).body.accessRequested).toBe(true);
+
+        const n = (await lena('GET', '/api/notifications')).body;
+        expect(n.unread).toBeGreaterThan(0);
+        expect(n.items[0].title).toContain('Anfrage: Zugriff');
+
+        const d = (await lena('GET', `/api/documents/${docId}`)).body;
+        const req = d.requests.find((x: any) => x.kind === 'access' && x.status === 'open');
+        expect((await lena('POST', `/api/documents/${docId}/requests/${req.id}`, { accept: true })).status).toBe(200);
+
+        const after = (await jonas('GET', `/api/documents/${docId}`)).body;
+        expect(after.levelLabel).toBe('Kommentieren');
+        expect((await jonas('GET', '/api/documents')).body.items.map((x: any) => x.id)).toContain(docId);
+        expect((await jonas('GET', '/api/notifications')).body.items[0].title).toContain('genehmigt');
+
+        // Kommentieren erlaubt, Status ändern nicht
+        expect((await jonas('POST', `/api/documents/${docId}/comments`, { content: 'Verletzungen dokumentiert.' })).status).toBe(200);
+        expect((await jonas('POST', `/api/documents/${docId}/toggle`, { closed: true })).status).toBe(403);
+        expect((await jonas('PUT', `/api/documents/${docId}`, { title: 'x', content: 'y' })).status).toBe(403);
+        const comments = (await lena('GET', `/api/documents/${docId}/comments`)).body;
+        expect(comments).toHaveLength(1);
+        expect(comments[0].authorName).toBe('Jonas Weber');
+        expect(comments[0].canDelete).toBe(true); // Besitzerin darf moderieren
+    });
+
+    it('Persönliche Sperre schlägt Freigaben, Liste und Einzelabruf stimmen überein', async () => {
+        const lena = as('lena');
+        const d = (await lena('GET', `/api/documents/${docId}`)).body;
+        const entries = d.access.map((e: any) => ({ kind: e.kind, target: e.target, minGrade: e.minGrade, level: e.level }));
+        const jonasEntry = entries.find((e: any) => e.target === 'char1:cccc3333');
+        jonasEntry.level = 0;
+        // Fraktionsfreigabe erst ab Rang 3 -> Lena (Rang 1) bleibt als Besitzerin trotzdem drin
+        entries.find((e: any) => e.kind === 'faction').minGrade = 3;
+        expect((await lena('PUT', `/api/documents/${docId}/access`, { entries })).status).toBe(200);
+        expect((await as('jonas')('GET', `/api/documents/${docId}`)).body.noAccess).toBe(true);
+
+        for (const who of ['chief', 'lena', 'jonas', 'mia', 'admin']) {
+            const inList = (await as(who)('GET', '/api/documents?drafts=all')).body.items.some((x: any) => x.id === docId);
+            const single = (await as(who)('GET', `/api/documents/${docId}`)).body;
+            expect(inList, who).toBe(!!single.title);
+        }
+    });
+
+    it('Bürgerakte zeigt verknüpfte Dokumente, Verlauf protokolliert alles', async () => {
+        const lena = as('lena');
+        const docs = (await lena('GET', `/api/citizens/${encodeURIComponent('char1:dddd4444')}/documents`)).body;
+        expect(docs[0].id).toBe(docId);
+        expect(docs[0].relations).toContain('targets');
+        expect((await lena('GET', `/api/vehicles/${encodeURIComponent('MIA 2000')}/documents`)).body[0].id).toBe(docId);
+
+        const types = (await lena('GET', `/api/documents/${docId}/activity`)).body.map((a: any) => a.type);
+        for (const t of ['created', 'published', 'updated', 'request_created', 'request_decided', 'comment_added', 'access_updated']) expect(types).toContain(t);
+    });
+
+    it('Verweis „schließt“ schließt das Zieldokument; Anheften und Erinnerung', async () => {
+        const lena = as('lena');
+        const r = await lena('POST', '/api/documents', { title: 'Abschlussbericht', content: 'Verfahren eingestellt.' });
+        const second = r.body.id;
+        expect((await lena('POST', `/api/documents/${second}/references`, { targetId: docId, kind: 'closes' })).status).toBe(200);
+        expect((await lena('GET', `/api/documents/${docId}`)).body.closed).toBe(true);
+        const refs = (await lena('GET', `/api/documents/${docId}`)).body.references;
+        expect(refs[0]).toMatchObject({ dir: 'in', kind: 'closes', docId: second, title: 'Abschlussbericht' });
+
+        expect((await lena('POST', `/api/documents/${docId}/pin`, { scope: 'personal', on: true })).status).toBe(200);
+        expect((await lena('POST', `/api/documents/${docId}/pin`, { scope: 'faction', on: true })).status).toBe(403);
+        expect((await as('chief')('POST', `/api/documents/${docId}/pin`, { scope: 'faction', on: true })).status).toBe(200);
+        expect((await lena('GET', '/api/documents/pins')).body.map((x: any) => x.id)).toEqual([docId]);
+
+        const past = await lena('PUT', `/api/documents/${docId}/reminder`, { at: new Date(Date.now() - 3600_000).toISOString() });
+        expect(past.status).toBe(400);
+        expect((await lena('PUT', `/api/documents/${docId}/reminder`, { at: new Date(Date.now() + 3600_000).toISOString(), message: 'Akte prüfen' })).status).toBe(200);
+        expect((await lena('GET', `/api/documents/${docId}`)).body.reminder.message).toBe('Akte prüfen');
+    });
+
+    it('Automatik: fällige Erinnerung wird zugestellt, inaktives Dokument geschlossen', async () => {
+        const { runDocumentWorkflows } = await import('../src/core/documents.js');
+        const pool = ctx.pool;
+        await pool.query('UPDATE vp_doc_reminders SET remind_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE)');
+        const lena = as('lena');
+        const fresh = (await lena('POST', '/api/documents', { templateId, citizens: ['char1:eeee5555'] })).body.id;
+        const d = (await lena('GET', `/api/documents/${fresh}`)).body;
+        await lena('PUT', `/api/documents/${fresh}`, { title: d.title, content: d.content, state: '', draft: false });
+        await pool.query('UPDATE vp_documents SET updated_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 DAY) WHERE id = ?', [fresh]);
+
+        const r = await runDocumentWorkflows(pool);
+        expect(r.reminders).toBe(1);
+        expect(r.closed).toBe(1);
+        expect((await lena('GET', `/api/documents/${fresh}`)).body.closed).toBe(true);
+        const titles = (await lena('GET', '/api/notifications')).body.items.map((n: any) => n.title);
+        expect(titles.some((t: string) => t.startsWith('Erinnerung:'))).toBe(true);
+        expect(titles.some((t: string) => t.startsWith('Automatisch geschlossen'))).toBe(true);
+        // Zweiter Lauf tut nichts mehr
+        expect(await runDocumentWorkflows(pool)).toEqual({ reminders: 0, closed: 0 });
+    });
+
+    it('Löschen, Papierkorb, Wiederherstellen und Besitz übernehmen', async () => {
+        const lena = as('lena');
+        const chief = as('chief');
+        expect((await as('jonas')('DELETE', `/api/documents/${docId}`)).status).toBe(404);
+        expect((await lena('DELETE', `/api/documents/${docId}`)).status).toBe(200);
+        expect((await lena('GET', `/api/documents/${docId}`)).status).toBe(404);
+        expect((await lena('GET', '/api/documents?deleted=true')).status).toBe(403);
+        const trash = (await chief('GET', '/api/documents?deleted=true')).body.items;
+        expect(trash.map((x: any) => x.id)).toContain(docId);
+        expect((await chief('POST', `/api/documents/${docId}/restore`)).status).toBe(200);
+        expect((await lena('GET', `/api/documents/${docId}`)).body.title).toBeTruthy();
+
+        expect((await as('jonas')('POST', `/api/documents/${docId}/owner`, {})).status).toBe(403);
+        expect((await chief('POST', `/api/documents/${docId}/owner`, {})).status).toBe(200);
+        const d = (await chief('GET', `/api/documents/${docId}`)).body;
+        expect(d.creatorName).toBe('Konstantin Berger');
+        expect(d.isOwner).toBe(true);
+    });
+
+    it('Statistik und Benachrichtigungen als gelesen markieren', async () => {
+        const chief = as('chief');
+        const s = (await chief('GET', '/api/documents-stats?days=30')).body;
+        expect(s.byCategory[0]).toMatchObject({ name: 'Strafanzeigen' });
+        expect(s.open + s.closed).toBeGreaterThanOrEqual(2);
+        const lena = as('lena');
+        await lena('POST', '/api/notifications/read', {});
+        expect((await lena('GET', '/api/notifications')).body.unread).toBe(0);
+    });
+});

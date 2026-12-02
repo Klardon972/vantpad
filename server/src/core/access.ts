@@ -96,6 +96,17 @@ export async function resolveAccess(ctx: AppContext, accountId: number, superadm
     return access;
 }
 
+/** Eindeutiger Schlüssel der handelnden Person: Charakter-Kennung, sonst Konto. */
+export function actorKey(a: Access): string {
+    return a.identifier ?? `account:${a.accountId}`;
+}
+
+/** Anzeigename der handelnden Person. */
+export function actorName(a: Access, username?: string | null): string {
+    if (a.citizen) return `${a.citizen.firstname} ${a.citizen.lastname}`.trim();
+    return username ?? 'Administrator';
+}
+
 export function requirePerm(access: Access, perm: string) {
     if (!access.perms.has(perm)) throw new HttpError(403, 'Dafür fehlt dir die Berechtigung.');
 }

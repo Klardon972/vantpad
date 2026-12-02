@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { configPath } from './config.js';
 import { AppContext } from './context.js';
+import { runDocumentWorkflows } from './core/documents.js';
 import { syncWithFramework } from './core/factions.js';
 import { runMigrations } from './db/migrations.js';
 import { ensureSetupToken } from './routes/setup.js';
@@ -41,6 +42,16 @@ async function main() {
         },
         5 * 60 * 1000,
     );
+
+    // Dokument-Abläufe: Erinnerungen zustellen, inaktive Dokumente automatisch schließen
+    setInterval(async () => {
+        if (!ctx.config.setupComplete || !ctx.pool) return;
+        try {
+            await runDocumentWorkflows(ctx.pool);
+        } catch (e) {
+            console.error('[VantPad] Dokument-Abläufe fehlgeschlagen:', (e as Error).message);
+        }
+    }, 60 * 1000);
 }
 
 main().catch((e) => {

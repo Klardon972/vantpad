@@ -8,6 +8,7 @@ import { HttpError, type AppContext } from './context.js';
 import { explainDbError } from './db/pool.js';
 import { authRoutes } from './routes/auth.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { documentRoutes, notificationRoutes } from './routes/documents.js';
 import { factionRoutes } from './routes/factions.js';
 import { fivemRoutes } from './routes/fivem.js';
 import { registryRoutes } from './routes/registry.js';
@@ -40,6 +41,8 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     factionRoutes(app, ctx);
     dashboardRoutes(app, ctx);
     registryRoutes(app, ctx);
+    documentRoutes(app, ctx);
+    notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 
     const dist = opts.webDist ?? process.env.VANTPAD_WEB ?? resolve(import.meta.dirname, '../../web/dist');

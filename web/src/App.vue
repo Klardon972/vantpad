@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Brand from './components/Brand.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import Icon from './components/Icon.vue';
+import NotificationBell from './components/NotificationBell.vue';
 import RankBadge from './components/RankBadge.vue';
 import { auth, post } from './lib/api';
 import { visibleNav } from './lib/nav';
@@ -135,6 +136,7 @@ function isActive(to: string) {
                     <span>Person, Kennzeichen oder Bereich suchen</span>
                     <kbd>Strg K</kbd>
                 </button>
+                <NotificationBell class="tb-bell" />
                 <div class="tb-clock">
                     <span class="time">{{ now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) }}</span>
                     <span class="date">{{ now.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) }}</span>
@@ -373,8 +375,11 @@ kbd {
     background: var(--surface-2);
     color: var(--text-3);
 }
-.tb-clock {
+.tb-bell {
     margin-left: auto;
+}
+.tb-clock {
+    margin-left: 14px;
     display: grid;
     justify-items: end;
     line-height: 1.15;

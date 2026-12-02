@@ -8,10 +8,13 @@ import { session } from '../lib/session';
 const route = useRoute();
 const data = ref<any>(null);
 const error = ref('');
+const docs = ref<any[]>([]);
+const REL: Record<string, string> = { targets: 'Betrifft', mentioned: 'Erwähnt', caused: 'Verursacht' };
 
 onMounted(async () => {
     try {
         data.value = await get(`/api/citizens/${encodeURIComponent(String(route.params.id))}`);
+        if (session.me?.perms.includes('documents.view')) docs.value = await get(`/api/citizens/${encodeURIComponent(String(route.params.id))}/documents`);
     } catch (e: any) {
         error.value = e.message;
     }
@@ -65,6 +68,12 @@ function copy(t: string) {
                     </dl>
                 </div>
                 <div class="idactions">
+                    <router-link
+                        v-if="session.me?.perms.includes('documents.create')"
+                        :to="{ path: '/documents', query: { new: '1', citizen: c.identifier, citizenName: `${c.firstname} ${c.lastname}` } }"
+                        class="btn primary sm"
+                        >Neues Dokument</router-link
+                    >
                     <button class="btn sm" @click="togglePin"><Icon name="pin" :size="14" /> {{ pinned ? 'Nicht mehr anheften' : 'Anheften' }}</button>
                 </div>
             </header>
@@ -94,8 +103,27 @@ function copy(t: string) {
                     </ul>
                     <p v-if="!data.vehicles.length" class="empty">Keine Fahrzeuge auf diese Person zugelassen.</p>
                 </section>
+                <section v-if="session.me?.perms.includes('documents.view')" class="wide">
+                    <div class="s-head">
+                        <h2>Dokumente</h2>
+                        <span class="faint small">{{ docs.length }}</span>
+                    </div>
+                    <ul class="docs">
+                        <li v-for="d in docs" :key="d.id">
+                            <router-link :to="`/documents/${d.id}`">
+                                <span class="faint">#{{ d.id }}</span>
+                                <strong>{{ d.title }}</strong>
+                            </router-link>
+                            <span v-for="r in d.relations" :key="r" class="relchip">{{ REL[r] ?? r }}</span>
+                            <span v-if="d.category" class="faint small">{{ d.category.name }}</span>
+                            <span class="grow" />
+                            <span class="chip" :class="d.closed ? '' : 'ok'">{{ d.closed ? 'Geschlossen' : 'Offen' }}</span>
+                            <span class="faint small">{{ new Date(d.createdAt).toLocaleDateString('de-DE') }}</span>
+                        </li>
+                    </ul>
+                    <p v-if="!docs.length" class="empty">Keine Dokumente mit dieser Person verknüpft.</p>
+                </section>
             </div>
-            <p class="faint small note">Vermerke, Akten und Verlauf kommen mit dem nächsten Ausbau des Bürgerregisters.</p>
         </template>
     </div>
 </template>
@@ -185,6 +213,41 @@ section {
     gap: 10px;
     padding-bottom: var(--s2);
     border-bottom: 1px solid var(--line-strong);
+}
+.wide {
+    grid-column: 1 / -1;
+}
+.docs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.docs li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+}
+.docs a {
+    display: flex;
+    gap: 8px;
+    color: var(--text);
+    text-decoration: none;
+}
+.docs a:hover strong {
+    color: var(--accent-2);
+}
+.relchip {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--text-2);
+}
+.grow {
+    flex: 1;
 }
 .lic,
 .veh {
