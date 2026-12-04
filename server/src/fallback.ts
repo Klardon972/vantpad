@@ -15,6 +15,8 @@ import type { Row } from './db/pool.js';
 import { parseConnectionString } from './db/pool.js';
 import { runMigrations } from './db/migrations.js';
 import { startBackground } from './runtime.js';
+import { audit } from './core/audit.js';
+import { buildSuggestions, importFaction, syncWithFramework } from './core/factions.js';
 
 declare const on: (name: string, cb: (...args: any[]) => void) => void;
 declare const onNet: (name: string, cb: (...args: any[]) => void) => void;
@@ -35,7 +37,30 @@ let starting: Promise<void> | null = null;
 
 const log = (msg: string) => console.log(`^5[VantPad]^7 ${msg}`);
 
-async function start(opts: { framework: string; token: string }) {
+/**
+ * Noch nie eingerichtet (z. B. VantPad-Server nie gestartet)? Dann richtet sich der Notbetrieb selbst ein, ohne Assistent:
+ * Tabellen, empfohlene Fraktionen mit Rängen und Rechten aus den Vorlagen, Personal-Erstabgleich.
+ * Konten entstehen bei der ersten Anmeldung im Tablet; die Rechte kommen aus Fraktion und Rang im Spiel.
+ * Der Einrichtungsassistent auf dem VantPad-Server setzt später einfach darauf auf (Fraktionen sind schon da).
+ */
+async function autoSetup(c: AppContext) {
+    const pool = c.requirePool();
+    const [f] = await pool.query<Row[]>('SELECT COUNT(*) AS n FROM vp_factions');
+    if (Number(f[0].n) > 0) return;
+    const suggestions = (await buildSuggestions(c)).filter((s) => s.recommended);
+    for (const s of suggestions) {
+        await importFaction(pool, { job: s.job, label: s.label, template: s.template, color: s.color, modules: s.modules, ranks: s.ranks }, null, 'system');
+    }
+    const sync = await syncWithFramework(c);
+    await audit(pool, { actorType: 'system', action: 'setup.auto', data: { mode: 'fivem', factions: suggestions.map((s) => s.job) } });
+    log(
+        suggestions.length
+            ? `Automatisch eingerichtet: ${suggestions.map((s) => s.label).join(', ')} (${sync.hired} Mitarbeiter).`
+            : 'Automatisch eingerichtet, aber keine Fraktionsjobs gefunden. Fraktionen später unter Verwaltung anlegen.',
+    );
+}
+
+async function start(opts: { framework: string; token: string; jobs?: { name: string; label: string; grades: { grade: number; name: string; label: string }[] }[] }) {
     if (app) return;
     const raw = GetConvar('mysql_connection_string', '') || GetConvar('mysql_connection_string_ghmattimysql', '');
     const p = raw ? parseConnectionString(raw) : undefined;
@@ -54,14 +79,11 @@ async function start(opts: { framework: string; token: string }) {
     const c = new AppContext();
     await c.connect();
     const pool = c.requirePool();
-    const [t] = await pool.query<Row[]>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vp_migrations', 'vp_factions', 'vp_accounts')");
-    if (Number(t[0].n) < 3) {
-        await pool.end();
-        throw new Error('VantPad ist in dieser Datenbank noch nicht eingerichtet. Bitte zuerst den Einrichtungsassistenten auf dem VantPad-Server abschließen.');
-    }
     const r = await runMigrations(pool);
     if (r.applied.length) log(`Notbetrieb: ${r.applied.length} Migration(en) angewendet.`);
     c.mode = 'fivem';
+    if (opts.jobs?.length) c.fivem.jobs = opts.jobs.map((j) => ({ ...j, source: 'fivem' as const }));
+    await autoSetup(c);
     const a = await buildApp(c, { webDist: '\u0000' });
     await a.ready();
     ctx = c;
@@ -91,7 +113,7 @@ async function inject(method: string, url: string, body: string | null, headers:
     return { status: res.statusCode, text: res.body };
 }
 
-on('vantpad:fb:start', (opts: { framework: string; token: string }) => {
+on('vantpad:fb:start', (opts: Parameters<typeof start>[0]) => {
     starting ??= start(opts)
         .then(() => {
             log('^2Notbetrieb aktiv: VantPad läuft jetzt im FiveM-Server (nur im Spiel erreichbar).^7');

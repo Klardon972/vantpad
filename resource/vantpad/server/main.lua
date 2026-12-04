@@ -60,7 +60,7 @@ local function startFallback(reason)
     startAttempt = startAttempt + 1
     local attempt = startAttempt
     VP.log(('^3VantPad-Server nicht erreichbar (%s), starte Notbetrieb im FiveM-Server ...^7'):format(reason))
-    TriggerEvent('vantpad:fb:start', { framework = adapter.id, token = VP.token })
+    TriggerEvent('vantpad:fb:start', { framework = adapter.id, token = VP.token, jobs = adapter.jobs() })
     -- Antwortet server/fallback.js nicht (z. B. Ladefehler in der Konsole), nicht ewig "startet" anzeigen
     SetTimeout(30000, function()
         if fallbackStarting and attempt == startAttempt then
