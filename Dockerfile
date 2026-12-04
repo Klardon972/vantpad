@@ -14,7 +14,7 @@ ENV NODE_ENV=production \
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
 # tsx (Laufzeit für TypeScript) steht in devDependencies, daher vollständige Installation
-RUN npm ci --no-audit --no-fund && npm cache clean --force
+RUN npm ci --include=dev --no-audit --no-fund && npm cache clean --force
 COPY server/ ./
 COPY --from=web /src/web/dist /app/web/dist
 # Konfiguration und Einrichtungsschlüssel liegen im Volume /data
