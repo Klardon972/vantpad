@@ -16,7 +16,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -40,6 +40,26 @@ jobs:
             org.opencontainers.image.title=VantPad
             org.opencontainers.image.description=FiveM-Fraktions- und Verwaltungssystem
             org.opencontainers.image.licenses=Apache-2.0
+
+      # Vor dem Veröffentlichen: Image bauen und prüfen, dass VantPad darin startet und antwortet
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: vantpad:test
+          cache-from: type=gha
+
+      - name: Starttest
+        run: |
+          docker run -d --name vp -p 8420:8420 vantpad:test
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8420/api/setup/status; then echo; break; fi
+            sleep 2
+          done
+          curl -fs http://127.0.0.1:8420/api/setup/status >/dev/null
+          curl -fs http://127.0.0.1:8420/ | grep -q '<div id="app"'
+          docker logs vp
+          docker rm -f vp
 
       - uses: docker/build-push-action@v6
         with:
