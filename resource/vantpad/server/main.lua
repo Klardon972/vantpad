@@ -42,14 +42,35 @@ local function resetTablets()
     TriggerClientEvent('vantpad:reset', -1)
 end
 
+local blockedAt = 0
+local startAttempt = 0
+
+local function blockFallback(why)
+    fallbackStarting = false
+    fallbackBlocked = why
+    blockedAt = GetGameTimer()
+    VP.log(('^1Notbetrieb nicht moeglich: %s^7'):format(why))
+end
+
 local function startFallback(reason)
-    if not Config.Fallback or VP.mode == 'fallback' or fallbackStarting or fallbackBlocked then return end
+    if not Config.Fallback or VP.mode == 'fallback' or fallbackStarting then return end
+    -- nach einem Fehlschlag alle 2 Minuten erneut versuchen
+    if fallbackBlocked and GetGameTimer() - blockedAt < 120000 then return end
     fallbackStarting = true
+    startAttempt = startAttempt + 1
+    local attempt = startAttempt
     VP.log(('^3VantPad-Server nicht erreichbar (%s), starte Notbetrieb im FiveM-Server ...^7'):format(reason))
     TriggerEvent('vantpad:fb:start', { framework = adapter.id, token = VP.token })
+    -- Antwortet server/fallback.js nicht (z. B. Ladefehler in der Konsole), nicht ewig "startet" anzeigen
+    SetTimeout(30000, function()
+        if fallbackStarting and attempt == startAttempt then
+            blockFallback('server/fallback.js antwortet nicht. Serverkonsole beim Start der Resource auf Fehler pruefen (FiveM-Server mit Node 22 noetig).')
+        end
+    end)
 end
 
 AddEventHandler('vantpad:fb:status', function(ok, err)
+    if not fallbackStarting then return end
     fallbackStarting = false
     if ok then
         VP.mode = 'fallback'
@@ -59,7 +80,7 @@ AddEventHandler('vantpad:fb:status', function(ok, err)
         resetTablets()
         VP.request('POST', '/api/fivem/hello', helloBody(false))
     else
-        fallbackBlocked = err or 'unbekannter Fehler'
+        blockFallback(err or 'unbekannter Fehler')
     end
 end)
 

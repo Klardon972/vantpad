@@ -17,12 +17,14 @@ await build({
     bundle: true,
     platform: 'node',
     target: 'node22',
-    format: 'cjs',
+    // FiveM lädt alle JS-Dateien einer Resource in einen gemeinsamen Gültigkeitsbereich, zusammen mit eigenen Hilfsnamen
+    // (_i, _f, _r …). Als IIFE gelangt kein einziger Name nach außen, sonst: "Identifier '_i' has already been declared".
+    format: 'iife',
     minify: true,
     legalComments: 'none',
     logLevel: 'warning',
     // FiveM-Server liefert kein import.meta in CommonJS; Pfade setzt fallback.ts selbst
-    define: { 'import.meta.dirname': '__dirname' },
+    define: { 'import.meta.dirname': '"."' },
 });
 
 rmSync(join(res, 'server', 'data'), { recursive: true, force: true });
