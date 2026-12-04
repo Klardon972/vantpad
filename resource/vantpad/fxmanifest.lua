@@ -9,12 +9,16 @@ version '0.1.0'
 
 shared_script 'config.lua'
 
+-- Notbetrieb (server/fallback.js) braucht Node 22
+node_version '22'
+
 server_scripts {
     'server/util.lua',
     'server/adapters/esx.lua',
     'server/adapters/qbcore.lua',
     'server/adapters/standalone.lua',
     'server/main.lua',
+    'server/fallback.js',
 }
 
 client_scripts {
@@ -25,4 +29,10 @@ ui_page 'ui/index.html'
 
 files {
     'ui/index.html',
+    -- Oberflaeche fuer den Notbetrieb
+    'web/index.html',
+    'web/favicon.png',
+    'web/assets/*',
+    'web/brand/*',
+    'web/map/*',
 }

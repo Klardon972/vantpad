@@ -62,6 +62,8 @@ export class AppContext {
 
     timeclock: Timeclock;
     dispatch: DispatchCenter;
+    /** 'server' = normaler VantPad-Server, 'fivem' = Notbetrieb im FiveM-Server */
+    mode: 'server' | 'fivem' = 'server';
 
     constructor() {
         this.config = loadConfig();

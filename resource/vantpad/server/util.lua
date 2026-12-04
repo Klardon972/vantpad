@@ -13,8 +13,11 @@ function VP.debug(...)
     if Config.Debug then VP.log(...) end
 end
 
---- HTTP-Anfrage an den VantPad-Server. Ruft cb(status, body) auf.
-function VP.request(method, path, data, cb)
+--- 'remote' = VantPad-Server, 'fallback' = Notbetrieb im FiveM-Server (server/fallback.js)
+VP.mode = 'remote'
+
+--- HTTP-Anfrage direkt an den VantPad-Server (auch im Notbetrieb, um die Rueckkehr zu erkennen).
+function VP.remoteRequest(method, path, data, cb)
     if VP.url == '' or VP.token == '' then
         if cb then cb(0, nil) end
         return
@@ -34,6 +37,32 @@ function VP.request(method, path, data, cb)
         ['Content-Type'] = 'application/json',
         ['X-VantPad-Token'] = VP.token,
     })
+end
+
+-- Anfragen an den Notbetrieb laufen ueber Ereignisse an fallback.js (gleiche Resource, kein Port)
+local pending, nextId = {}, 0
+AddEventHandler('vantpad:fb:res', function(id, status, text)
+    local cb = pending[id]
+    if not cb then return end
+    pending[id] = nil
+    local decoded = nil
+    if text and text ~= '' then
+        local ok, res = pcall(json.decode, text)
+        if ok then decoded = res end
+    end
+    cb(status, decoded)
+end)
+
+local function localRequest(method, path, data, cb)
+    nextId = nextId + 1
+    if cb then pending[nextId] = cb end
+    TriggerEvent('vantpad:fb:req', nextId, method, path, data and json.encode(data) or nil)
+end
+
+--- Anfrage an VantPad: je nach Betriebsart an den VantPad-Server oder an den Notbetrieb. Ruft cb(status, body) auf.
+function VP.request(method, path, data, cb)
+    if VP.mode == 'fallback' then return localRequest(method, path, data, cb) end
+    return VP.remoteRequest(method, path, data, cb)
 end
 
 --- Synchrone Variante für Exports/Befehle (nur in Threads verwenden)

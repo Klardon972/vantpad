@@ -88,6 +88,12 @@
                     pad.src = d.url;
                     pad.classList.remove('hidden');
                     msg.classList.add('hidden');
+                } else if (d.type === 'reset') {
+                    pad.src = 'about:blank';
+                    pad.classList.add('hidden');
+                    retry.classList.add('hidden');
+                    msgText.textContent = 'Verbinde mit VantPad…';
+                    msg.classList.remove('hidden');
                 } else if (d.type === 'error') {
                     msgText.textContent = d.message;
                     retry.classList.remove('hidden');

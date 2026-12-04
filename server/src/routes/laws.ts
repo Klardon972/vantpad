@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { dataDir } from '../config.js';
 import { z } from 'zod';
 import { actorKey, actorName, requirePerm, type Access } from '../core/access.js';
 import { audit } from '../core/audit.js';
@@ -31,7 +32,7 @@ export async function ensureLaws(pool: Pool) {
     const [c] = await pool.query<Row[]>('SELECT COUNT(*) AS n FROM vp_law_books');
     if (Number(c[0].n) > 0) return;
     seeding ??= (async () => {
-        const file = resolve(import.meta.dirname, '../../data/vantage-city-laws.json');
+        const file = resolve(dataDir(), 'vantage-city-laws.json');
         const data = JSON.parse(readFileSync(file, 'utf8')) as any[];
         const conn = await pool.getConnection();
         try {

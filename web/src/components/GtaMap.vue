@@ -85,7 +85,7 @@ function sync() {
 
 onMounted(() => {
     map = L.map(el.value!, { crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0.25, attributionControl: false, maxBounds: L.latLngBounds(BOUNDS).pad(0.3) });
-    L.imageOverlay('/map/gta.webp', BOUNDS).addTo(map);
+    L.imageOverlay(`${import.meta.env.BASE_URL}map/gta.webp`, BOUNDS).addTo(map);
     map.fitBounds([
         [-3200, -3000],
         [2000, 3000],

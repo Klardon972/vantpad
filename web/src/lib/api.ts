@@ -1,5 +1,18 @@
 const TOKEN_KEY = 'vantpad.token';
 
+/**
+ * Notbetrieb: Die Oberfläche läuft im FiveM-Tablet (Adresse https://cfx-nui-<resource>/web/…) und spricht nicht per HTTP
+ * mit dem VantPad-Server, sondern über die Resource mit dem Notbetrieb im FiveM-Server.
+ */
+export const NUI = typeof location !== 'undefined' && location.hostname.startsWith('cfx-nui-');
+const RESOURCE = NUI ? location.hostname.slice('cfx-nui-'.length) : '';
+
+async function nuiRequest(method: string, url: string, body: string | undefined, authHeader: string | undefined) {
+    const r = await fetch(`https://${RESOURCE}/fbapi`, { method: 'POST', body: JSON.stringify({ method, url, body: body ?? null, auth: authHeader ?? null }) });
+    const d = (await r.json()) as { status: number; text: string };
+    return new Response(d.text || null, { status: d.status || 502, headers: { 'content-type': 'application/json' } });
+}
+
 export class ApiError extends Error {
     constructor(
         public status: number,
@@ -25,7 +38,8 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
     if (auth.token) h.authorization = `Bearer ${auth.token}`;
     let res: Response;
     try {
-        res = await fetch(url, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+        const payload = body !== undefined ? JSON.stringify(body) : undefined;
+        res = NUI ? await nuiRequest(method, url, payload, h.authorization) : await fetch(url, { method, headers: h, body: payload });
     } catch {
         throw new ApiError(0, 'VantPad-Server nicht erreichbar.');
     }

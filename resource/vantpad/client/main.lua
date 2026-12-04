@@ -33,6 +33,41 @@ end
 RegisterCommand(Config.TabletCommand, toggle, false)
 RegisterKeyMapping(Config.TabletCommand, 'VantPad-Tablet öffnen', 'keyboard', Config.TabletKey)
 
+-- Notbetrieb: Anfragen aus der Oberflaeche (https://<resource>/fbapi) an den Server weiterreichen
+local fbPending, fbNext = {}, 0
+RegisterNUICallback('fbapi', function(data, cb)
+    fbNext = fbNext + 1
+    local id = fbNext
+    fbPending[id] = cb
+    local req = { method = data.method, url = data.url, body = data.body, auth = data.auth }
+    if data.body and #data.body > 8000 then
+        TriggerLatentServerEvent('vantpad:fb:api', 100000, id, req)
+    else
+        TriggerServerEvent('vantpad:fb:api', id, req)
+    end
+    SetTimeout(30000, function()
+        local p = fbPending[id]
+        if p then
+            fbPending[id] = nil
+            p({ status = 504, text = '{"error":"Keine Antwort vom Spielserver."}' })
+        end
+    end)
+end)
+
+RegisterNetEvent('vantpad:fb:apiRes', function(id, status, text)
+    local p = fbPending[id]
+    if not p then return end
+    fbPending[id] = nil
+    p({ status = status, text = text })
+end)
+
+-- Betriebsart gewechselt (Notbetrieb an/aus): neu anmelden
+RegisterNetEvent('vantpad:reset', function()
+    loaded = false
+    SendNUIMessage({ type = 'reset' })
+    if open then TriggerServerEvent('vantpad:requestLogin') end
+end)
+
 RegisterNUICallback('close', function(_, cb)
     setOpen(false)
     cb({})

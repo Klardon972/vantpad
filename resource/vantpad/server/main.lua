@@ -19,15 +19,68 @@ local function connectionString()
     return s ~= '' and s or nil
 end
 
-local function hello(withDb)
-    VP.request('POST', '/api/fivem/hello', {
+local function helloBody(withDb)
+    return {
         framework = adapter.id,
         version = VP.version,
         serverName = GetConvar('sv_projectName', GetConvar('sv_hostname', '')),
         connectionString = withDb and connectionString() or nil,
         jobs = adapter.jobs(),
-    }, function(status, body)
+    }
+end
+
+-- ------------------------------------------------------------------ Notbetrieb
+-- Ist der VantPad-Server nicht erreichbar, startet die Resource VantPad selbst (server/fallback.js) auf derselben
+-- Datenbank. Das Tablet funktioniert dann weiter, nur im Spiel. Sobald der Server wieder antwortet, wird zurueckgeschaltet.
+
+local failures = 0
+local fallbackStarting = false
+local fallbackBlocked = nil -- Grund, warum der Notbetrieb nicht starten kann (z. B. noch nicht eingerichtet)
+
+local function resetTablets()
+    -- Tablets melden sich beim naechsten Oeffnen neu an (andere Adresse/Sitzung)
+    TriggerClientEvent('vantpad:reset', -1)
+end
+
+local function startFallback(reason)
+    if not Config.Fallback or VP.mode == 'fallback' or fallbackStarting or fallbackBlocked then return end
+    fallbackStarting = true
+    VP.log(('^3VantPad-Server nicht erreichbar (%s), starte Notbetrieb im FiveM-Server ...^7'):format(reason))
+    TriggerEvent('vantpad:fb:start', { framework = adapter.id, token = VP.token })
+end
+
+AddEventHandler('vantpad:fb:status', function(ok, err)
+    fallbackStarting = false
+    if ok then
+        VP.mode = 'fallback'
+        ready = true
+        VP.setupComplete = true
+        failures = 0
+        resetTablets()
+        VP.request('POST', '/api/fivem/hello', helloBody(false))
+    else
+        fallbackBlocked = err or 'unbekannter Fehler'
+    end
+end)
+
+local function backToRemote()
+    VP.mode = 'remote'
+    ready = true
+    TriggerEvent('vantpad:fb:stop')
+    resetTablets()
+    VP.log(('^2Wieder mit %s verbunden, Notbetrieb beendet.^7'):format(VP.url))
+end
+
+local function hello(withDb)
+    -- Im Notbetrieb fragt hello immer direkt beim VantPad-Server, ob er wieder da ist
+    VP.remoteRequest('POST', '/api/fivem/hello', helloBody(withDb), function(status, body)
         if status == 200 and body then
+            failures = 0
+            fallbackBlocked = nil
+            if VP.mode == 'fallback' then
+                VP.setupComplete = body.setupComplete
+                return backToRemote()
+            end
             if not ready then
                 VP.log(('Verbunden mit %s (%s)'):format(VP.url, adapter.id))
                 if not body.setupComplete then
@@ -37,9 +90,17 @@ local function hello(withDb)
             ready = true
             VP.setupComplete = body.setupComplete
         elseif status == 401 then
-            VP.log('^1Server-Token abgelehnt. Prüfe "set vantpad_token" in der server.cfg.^7')
-        else
-            VP.log(('^3VantPad nicht erreichbar (%s). Neuer Versuch in 30 s.^7'):format(tostring(status)))
+            VP.log('^1Server-Token abgelehnt. Pruefe "set vantpad_token" in der server.cfg.^7')
+        elseif VP.mode ~= 'fallback' then
+            failures = failures + 1
+            ready = false
+            if VP.url == '' or VP.token == '' then
+                startFallback('nicht konfiguriert')
+            elseif failures >= Config.FallbackAfter then
+                startFallback(tostring(status))
+            else
+                VP.log(('^3VantPad nicht erreichbar (%s). Neuer Versuch in 10 s.^7'):format(tostring(status)))
+            end
         end
     end)
 end
@@ -111,15 +172,20 @@ CreateThread(function()
         Wait(Config.SyncInterval)
         if ready then
             VP.request('POST', '/api/fivem/players', { players = collectPlayers() }, function(status, body)
-                if status == 0 or status >= 500 then ready = false end
+                if VP.mode == 'remote' and (status == 0 or status >= 500) then
+                    ready = false
+                    last = 0 -- sofort neu pruefen
+                end
                 if body then VP.runCommands(body.commands) end
             end)
         end
-        -- alle 5 Minuten neu melden (neue Jobs/Ränge), bei Verbindungsverlust alle 30 s
-        local interval = ready and 300000 or 30000
+        -- verbunden: alle 5 Minuten neu melden (neue Jobs/Raenge); getrennt: alle 10 s; Notbetrieb: alle 30 s pruefen, ob der Server zurueck ist
+        local interval = (VP.mode == 'fallback' and 30000) or (ready and 300000) or 10000
         if GetGameTimer() - last > interval then
             last = GetGameTimer()
             hello(not VP.setupComplete)
+            -- Neue Jobs/Raenge auch an den Notbetrieb melden
+            if VP.mode == 'fallback' then VP.request('POST', '/api/fivem/hello', helloBody(false)) end
         end
     end
 end)
@@ -131,7 +197,9 @@ RegisterNetEvent('vantpad:requestLogin', function()
     if lastRequest[src] and GetGameTimer() - lastRequest[src] < 2000 then return end
     lastRequest[src] = GetGameTimer()
     if not ready then
-        TriggerClientEvent('vantpad:login', src, nil, 'VantPad ist nicht erreichbar.')
+        local why = fallbackStarting and 'VantPad startet den Notbetrieb, bitte gleich erneut versuchen.' or 'VantPad ist nicht erreichbar.'
+        if fallbackBlocked then why = 'VantPad ist nicht erreichbar. Notbetrieb nicht moeglich: ' .. fallbackBlocked end
+        TriggerClientEvent('vantpad:login', src, nil, why)
         return
     end
     local p = adapter.player(src)
@@ -142,7 +210,14 @@ RegisterNetEvent('vantpad:requestLogin', function()
     end
     VP.request('POST', '/api/fivem/login-token', { license = license, identifier = p.identifier }, function(status, body)
         if status == 200 and body and body.token then
-            TriggerClientEvent('vantpad:login', src, VP.url .. '/ingame?t=' .. body.token, nil)
+            local url
+            if VP.mode == 'fallback' then
+                -- Oberflaeche aus der Resource, Anfragen laufen ueber den Client zum Notbetrieb
+                url = ('https://cfx-nui-%s/web/index.html#/ingame?t=%s'):format(GetCurrentResourceName(), body.token)
+            else
+                url = VP.url .. '/ingame?t=' .. body.token
+            end
+            TriggerClientEvent('vantpad:login', src, url, nil)
         else
             TriggerClientEvent('vantpad:login', src, nil, 'Anmeldung fehlgeschlagen.')
         end
@@ -267,5 +342,7 @@ end)
 -- Konsolenbefehl zur Kontrolle
 RegisterCommand('vantpad_status', function(src)
     if src ~= 0 then return end
-    VP.log(('URL: %s | Token: %s | Framework: %s | Verbunden: %s'):format(VP.url ~= '' and VP.url or '(leer)', VP.token ~= '' and 'gesetzt' or '(leer)', adapter and adapter.id or '?', tostring(ready)))
+    VP.log(('URL: %s | Token: %s | Framework: %s | Verbunden: %s | Betrieb: %s%s'):format(
+        VP.url ~= '' and VP.url or '(leer)', VP.token ~= '' and 'gesetzt' or '(leer)', adapter and adapter.id or '?', tostring(ready),
+        VP.mode == 'fallback' and 'Notbetrieb (im FiveM-Server)' or 'VantPad-Server', fallbackBlocked and (' | Notbetrieb nicht moeglich: ' .. fallbackBlocked) or ''))
 end, true)

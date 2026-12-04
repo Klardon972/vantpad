@@ -20,6 +20,7 @@ export class Timeclock {
     private open = new Map<string, Open>();
     private loaded = false;
     private lastTouch = 0;
+    private lastSync = 0;
     private factions: { at: number; byJob: Map<string, number> } = { at: 0, byJob: new Map() };
 
     constructor(private ctx: AppContext) {}
@@ -52,6 +53,13 @@ export class Timeclock {
     async sync(): Promise<{ started: number; ended: number }> {
         const pool = this.ctx.pool;
         if (!pool || !this.ctx.config.setupComplete) return { started: 0, ended: 0 };
+        // Nach einer Pause (z. B. Spielserver war mit dem Notbetrieb verbunden) offene Einträge neu aus der Datenbank lesen,
+        // damit dort weitergeführte Dienste fortgesetzt statt doppelt angelegt werden
+        if (Date.now() - this.lastSync > 20_000) {
+            this.loaded = false;
+            this.open.clear();
+        }
+        this.lastSync = Date.now();
         await this.load(pool);
         const tracked = await this.trackedFactions(pool);
 

@@ -22,7 +22,19 @@ export function configPath() {
     return resolve(process.env.VANTPAD_CONFIG ?? 'vantpad.config.json');
 }
 
+/** Mitgelieferte Daten (Postleitzahlen, Gesetze). Im FiveM-Notbetrieb liegt der Ordner in der Resource. */
+export function dataDir() {
+    return process.env.VANTPAD_DATA ?? resolve(import.meta.dirname, '../data');
+}
+
+/** Notbetrieb: Konfiguration kommt aus dem Speicher und wird nie in eine Datei geschrieben. */
+let inline: VantConfig | null = null;
+export function useInlineConfig(cfg: VantConfig) {
+    inline = cfg;
+}
+
 export function loadConfig(): VantConfig {
+    if (inline) return inline;
     const CONFIG_PATH = configPath();
     const defaults: VantConfig = {
         port: Number(process.env.PORT ?? 8420),
@@ -47,5 +59,6 @@ export function loadConfig(): VantConfig {
 }
 
 export function saveConfig(cfg: VantConfig) {
+    if (inline) return;
     writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
 }

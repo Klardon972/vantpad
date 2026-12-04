@@ -6,7 +6,7 @@ import CommandPalette from './components/CommandPalette.vue';
 import Icon from './components/Icon.vue';
 import NotificationBell from './components/NotificationBell.vue';
 import RankBadge from './components/RankBadge.vue';
-import { auth, post } from './lib/api';
+import { NUI, auth, post } from './lib/api';
 import { visibleNav } from './lib/nav';
 import { session } from './lib/session';
 
@@ -129,6 +129,7 @@ function isActive(to: string) {
         </aside>
 
         <div class="stage">
+            <div v-if="NUI" class="fallback-bar">Notbetrieb: Der VantPad-Server ist gerade nicht erreichbar. VantPad läuft über den Spielserver und ist nur im Spiel nutzbar.</div>
             <header class="topbar">
                 <div class="tb-title">{{ pageTitle }}</div>
                 <button class="search-trigger" @click="palette = true">
@@ -153,6 +154,14 @@ function isActive(to: string) {
 </template>
 
 <style scoped>
+.fallback-bar {
+    padding: 6px 16px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: color-mix(in oklab, var(--warn) 22%, transparent);
+    color: var(--warn);
+    border-bottom: 1px solid color-mix(in oklab, var(--warn) 40%, transparent);
+}
 .shell {
     position: relative;
     z-index: 1;

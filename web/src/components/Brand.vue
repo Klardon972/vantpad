@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // VantageRP-Marke: Signet (Original-Grafik) + Wortmarke. "VANTAGE" breit und silbern, "RP" violett mit Glitzer
 // wie im Server-Logo. Die Wortmarke ist als Schrift gesetzt, damit sie in jeder Größe scharf bleibt.
+const base = import.meta.env.BASE_URL;
 withDefaults(defineProps<{ size?: 'sm' | 'md' | 'lg'; emblem?: boolean; sub?: string }>(), { size: 'md', emblem: true });
 </script>
 
 <template>
     <div class="brand" :class="size">
-        <img v-if="emblem" src="/brand/emblem-128.png" alt="" class="emblem" />
+        <img v-if="emblem" :src="`${base}brand/emblem-128.png`" alt="" class="emblem" />
         <div class="words">
             <div class="mark"><span class="v">VANTAGE</span><span class="rp">RP</span></div>
             <div v-if="sub" class="sub">{{ sub }}</div>

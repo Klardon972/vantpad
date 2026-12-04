@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { dataDir } from '../config.js';
 
 /**
  * Postleitzahlen der GTA-Karte (Koordinaten aus FiveNet, Apache-2.0, `public/data/postals.json`).
@@ -16,7 +17,7 @@ let byCode: Map<string, Postal> | null = null;
 
 export function postals(): Postal[] {
     if (!cache) {
-        const file = resolve(import.meta.dirname, '../../data/postals.json');
+        const file = resolve(dataDir(), 'postals.json');
         const raw = JSON.parse(readFileSync(file, 'utf8')) as { code: string; x: number; y: number }[];
         cache = raw.map((p) => ({ code: String(p.code), x: Number(p.x), y: Number(p.y) }));
         byCode = new Map(cache.map((p) => [p.code.toLowerCase(), p]));

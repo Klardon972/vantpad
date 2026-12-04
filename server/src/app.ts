@@ -1,8 +1,8 @@
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { ZodError } from 'zod';
 import { HttpError, type AppContext } from './context.js';
 import { explainDbError } from './db/pool.js';
@@ -42,7 +42,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
         return reply.status(500).send({ error: 'Interner Fehler. Details stehen im Serverprotokoll.' });
     });
 
-    app.get('/api/health', async () => ({ ok: true, setupComplete: ctx.config.setupComplete }));
+    app.get('/api/health', async () => ({ ok: true, setupComplete: ctx.config.setupComplete, mode: ctx.mode }));
 
     setupRoutes(app, ctx);
     authRoutes(app, ctx);
@@ -62,13 +62,17 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     fivemRoutes(app, ctx, () => {});
 
     const dist = opts.webDist ?? process.env.VANTPAD_WEB ?? resolve(import.meta.dirname, '../../web/dist');
-    if (existsSync(dist)) {
+    if (existsSync(join(dist, 'index.html'))) {
+        // Die Oberfläche ist mit relativen Pfaden gebaut (läuft auch im FiveM-Tablet). Auf dem Server immer ab "/" laden,
+        // sonst würden tiefe Links wie /staff/123 die Dateien unter /staff/assets suchen.
+        const indexHtml = () => readFileSync(join(dist, 'index.html'), 'utf8').replace('<head>', '<head><base href="/" />');
         // wildcard: true prüft Dateien bei jeder Anfrage, damit ein neuer Build ohne Neustart greift
-        await app.register(fastifyStatic, { root: dist, wildcard: true });
+        await app.register(fastifyStatic, { root: dist, wildcard: true, index: false });
+        app.get('/', (req, reply) => reply.type('text/html').send(indexHtml()));
         // Single-Page-App: alle unbekannten Nicht-API-Pfade liefern index.html
         app.setNotFoundHandler((req, reply) => {
             if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Nicht gefunden.' });
-            return reply.sendFile('index.html');
+            return reply.type('text/html').send(indexHtml());
         });
     }
     return app;

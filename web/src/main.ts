@@ -1,12 +1,13 @@
 import { createApp } from 'vue';
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 import App from './App.vue';
-import { auth } from './lib/api';
+import { NUI, auth, get } from './lib/api';
 import { applyPrefs, loadMe, session } from './lib/session';
 import './styles/base.css';
 
 const router = createRouter({
-    history: createWebHistory(),
+    // Im FiveM-Notbetrieb gibt es keinen Server für tiefe Links, daher Hash-Routing
+    history: NUI ? createWebHashHistory() : createWebHistory(),
     routes: [
         { path: '/setup', component: () => import('./pages/Setup.vue'), meta: { bare: true } },
         { path: '/login', component: () => import('./pages/Login.vue'), meta: { bare: true } },
@@ -45,9 +46,7 @@ let setupChecked = false;
 router.beforeEach(async (to) => {
     if (!setupChecked) {
         setupChecked = true;
-        const h = await fetch('/api/health')
-            .then((r) => r.json())
-            .catch(() => null);
+        const h = await get('/api/health').catch(() => null);
         if (h && !h.setupComplete && to.path !== '/setup') return '/setup';
     }
     if (to.meta.bare) return true;

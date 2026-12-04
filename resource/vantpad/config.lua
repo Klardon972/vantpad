@@ -39,5 +39,11 @@ Config.StandaloneJobs = {
     -- police = { label = 'Polizei', grades = { { grade = 0, name = 'recruit', label = 'Anwärter' }, { grade = 1, name = 'officer', label = 'Beamter' } } },
 }
 
+-- Notbetrieb: Ist der VantPad-Server nicht erreichbar, laeuft VantPad im FiveM-Server weiter (nur im Spiel nutzbar).
+-- Nutzt dieselbe Datenbank (mysql_connection_string). Schaltet automatisch zurueck, sobald der Server wieder antwortet.
+Config.Fallback = true
+-- Nach so vielen fehlgeschlagenen Verbindungsversuchen (alle 10 s) umschalten
+Config.FallbackAfter = 3
+
 -- Debug-Ausgaben in der Konsole
 Config.Debug = false

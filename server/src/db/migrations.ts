@@ -853,6 +853,18 @@ export const migrations: Migration[] = [
             `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'staff.motd' FROM vp_rank_permissions WHERE perm = 'staff.notes'`,
         ],
     },
+    {
+        id: 9,
+        name: 'notbetrieb',
+        up: [
+            // Wer führt die Hintergrundabläufe aus (VantPad-Server oder Notbetrieb im FiveM-Server)
+            `CREATE TABLE IF NOT EXISTS vp_runtime (
+                name VARCHAR(32) NOT NULL PRIMARY KEY,
+                holder VARCHAR(64) NOT NULL,
+                heartbeat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

@@ -1,4 +1,4 @@
-import argon2 from 'argon2';
+import { argon2Verify, argon2id } from 'hash-wasm';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import type { AppContext } from '../context.js';
@@ -22,13 +22,14 @@ export function safeEqual(a: string, b: string) {
     return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
+/** Argon2id (WASM, kein natives Modul – läuft auch im FiveM-Notbetrieb). Format kompatibel zu node-argon2. */
 export async function hashPassword(pw: string) {
-    return argon2.hash(pw, { type: argon2.argon2id });
+    return argon2id({ password: pw, salt: randomBytes(16), parallelism: 4, iterations: 3, memorySize: 65536, hashLength: 32, outputType: 'encoded' });
 }
 
 export async function verifyPassword(hash: string, pw: string) {
     try {
-        return await argon2.verify(hash, pw);
+        return await argon2Verify({ password: pw, hash });
     } catch {
         return false;
     }

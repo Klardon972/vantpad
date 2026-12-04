@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Brand from '../components/Brand.vue';
+const base = import.meta.env.BASE_URL;
 import { auth, post } from '../lib/api';
 import { loadMe } from '../lib/session';
 
@@ -31,7 +32,7 @@ async function submit() {
 <template>
     <div class="login">
         <section class="art">
-            <img src="/brand/emblem.png" alt="VantageRP" class="emblem" />
+            <img :src="`${base}brand/emblem.png`" alt="VantageRP" class="emblem" />
             <div class="art-text">
                 <Brand size="lg" :emblem="false" />
                 <p>Akten, Personal und Leitstelle der Fraktionen von Vantage City.</p>
