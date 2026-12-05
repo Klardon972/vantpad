@@ -180,4 +180,9 @@ async function pickChar(identifier: string | null) {
 .grow {
     flex: 1;
 }
+@media (max-width: 759px) {
+    .order {
+        min-width: 0;
+    }
+}
 </style>

@@ -301,4 +301,29 @@ function insertVar(v: { key: string; example: string }) {
     color: var(--text);
     font: 500 12px var(--font);
 }
+/* Schmal (Tablet hochkant): Kopfzeile umbrechen statt überlappen, Werkzeugleiste unter der Kopfzeile */
+@container (max-width: 640px) {
+    .page {
+        padding: var(--s3) var(--s3) var(--s6);
+    }
+    .topline {
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+    .topline .status {
+        order: 5;
+        flex-basis: 100%;
+        margin: 0;
+    }
+    .topline .grow {
+        display: none;
+    }
+    .topline .btn:not(.ghost) {
+        flex: 1;
+        justify-content: center;
+    }
+    .paper-tools {
+        position: static;
+    }
+}
 </style>

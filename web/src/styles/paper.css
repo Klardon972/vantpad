@@ -168,6 +168,20 @@
     .lh {
         flex-wrap: wrap;
     }
+    /* Schmales Blatt (Tablet hochkant): Unterschrift und Siegel untereinander, Siegel kleiner */
+    .sign {
+        flex-wrap: wrap;
+        gap: 14px;
+    }
+    .sign-block {
+        min-width: 0;
+        flex: 1 1 200px;
+    }
+    .stamp {
+        width: 84px;
+        height: 84px;
+        margin-left: auto;
+    }
     .lh-meta {
         width: 100%;
         text-align: left;

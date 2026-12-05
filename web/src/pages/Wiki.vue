@@ -610,4 +610,10 @@ async function remove() {
         max-height: 260px;
     }
 }
+@media (max-width: 759px) {
+    .wiki {
+        grid-template-columns: minmax(0, 1fr);
+        padding: var(--s3);
+    }
+}
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import GtaMap, { type MapItem } from '../components/GtaMap.vue';
 import { api, get, post } from '../lib/api';
@@ -91,6 +91,18 @@ function gotoUnit(u: any) {
 }
 
 const sel = ref<string | null>(null);
+// Schmale Darstellung (Tablet hochkant): Ebenen und Einheiten zugeklappt, per Knopf öffnen
+const narrow = ref(window.innerWidth < 760);
+const onResize = () => (narrow.value = window.innerWidth < 760);
+window.addEventListener('resize', onResize);
+onUnmounted(() => window.removeEventListener('resize', onResize));
+const showLayers = ref(false);
+const showUnits = ref(false);
+const topEl = ref<HTMLElement>();
+const panelTop = ref(104);
+watch([showLayers, showUnits], () => {
+    if (topEl.value) panelTop.value = Math.round(topEl.value.getBoundingClientRect().height + 20);
+});
 const selected = computed(() => {
     const d = data.value;
     if (!d || !sel.value) return null;
@@ -167,7 +179,7 @@ function newDispatch(at: { x: number; y: number }) {
     <div class="lm">
         <GtaMap :items="items" :focus="focus" class="map" @select="(id) => (sel = id)" @context="(p) => (ctx = { x: p.x, y: p.y, cx: p.clientX, cy: p.clientY })" />
 
-        <div class="overlay top">
+        <div ref="topEl" class="overlay top">
             <div class="panel searchbox">
                 <input v-model="search" class="input" placeholder="Person, Einheit, Einsatz oder PLZ suchen" @input="searchPostal" @keydown.enter="results[0] ? goto(results[0]) : postalHits[0] && goto(postalHits[0])" />
                 <div v-if="results.length || postalHits.length" class="hits">
@@ -175,13 +187,19 @@ function newDispatch(at: { x: number; y: number }) {
                     <button v-for="p in postalHits" :key="p.code" class="btn sm ghost" @click="goto(p)">PLZ {{ p.code }}</button>
                 </div>
             </div>
+            <div v-if="data && narrow" class="narrow-btns">
+                <button class="btn sm" :class="{ primary: showLayers }" @click="(showLayers = !showLayers), (showUnits = false)">Ebenen</button>
+                <button v-if="layers.units && data.units?.length" class="btn sm" :class="{ primary: showUnits }" @click="(showUnits = !showUnits), (showLayers = false)">
+                    Einheiten ({{ data.units.length }})
+                </button>
+            </div>
             <div v-if="error" class="error-box" @click="error = ''">{{ error }}</div>
             <div v-if="notice" class="panel note" @click="notice = ''">{{ notice }}</div>
             <div v-if="data && !data.gameConnected" class="panel note warn">Spielserver nicht verbunden – keine Live-Positionen. Prüfe vantpad_url und vantpad_token in der server.cfg.</div>
             <div v-else-if="emptyHint" class="panel note">{{ emptyHint }}</div>
         </div>
 
-        <div v-if="data" class="overlay left panel">
+        <div v-if="data && (!narrow || showLayers)" class="overlay left panel" :style="narrow ? { top: `${panelTop}px` } : undefined">
             <strong>Ebenen</strong>
             <label class="check-row"><input v-model="layers.players" type="checkbox" class="check" /> Kollegen ({{ data.players.length }})</label>
             <label v-for="f in data.factions" v-show="data.factions.length > 1 && layers.players" :key="f.id" class="check-row sub">
@@ -194,7 +212,7 @@ function newDispatch(at: { x: number; y: number }) {
             <p class="faint small">Rechtsklick auf die Karte für Marker, Einsatz oder Wegpunkt.</p>
         </div>
 
-        <div v-if="layers.units && data?.units?.length && !selected?.v" class="overlay right panel units">
+        <div v-if="layers.units && data?.units?.length && !selected?.v && (!narrow || showUnits)" class="overlay right panel units" :style="narrow ? { top: `${panelTop}px`, maxHeight: `calc(100% - ${panelTop + 12}px)` } : undefined">
             <strong>Einheiten im Dienst</strong>
             <button v-for="u in unitsByStatus" :key="u.id" class="unit" :disabled="!u.position" @click="gotoUnit(u)">
                 <span class="ini" :style="{ background: u.color }">{{ u.initials }}</span>
@@ -437,5 +455,30 @@ function newDispatch(at: { x: number; y: number }) {
     height: 34px;
     border: 0;
     background: none;
+}
+/* Schmal (Tablet hochkant): Suche über die ganze Breite, Ebenen/Einheiten darunter als aufklappbare Fenster */
+.narrow-btns {
+    display: none;
+}
+@media (max-width: 759px) {
+    .top {
+        left: 8px;
+        right: 8px;
+        transform: none;
+        width: auto;
+    }
+    .narrow-btns {
+        display: flex;
+        gap: 6px;
+    }
+    .left,
+    .right {
+        top: 104px;
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-height: calc(100% - 112px);
+        overflow: auto;
+    }
 }
 </style>

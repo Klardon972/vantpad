@@ -494,3 +494,44 @@ textarea.input {
         animation: none !important;
     }
 }
+
+/* ---------------------------------------------------------------- Schmal (Tablet hochkant, < 760 px)
+   Gemeinsame Regeln, damit nichts aus dem Bild läuft: Tabellen scrollen waagerecht, Kopfzeilen brechen um,
+   Reiterleisten scrollen, Abstände kleiner. */
+@media (max-width: 759px) {
+    .page {
+        padding: var(--s4) var(--s3) var(--s6);
+    }
+    .table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+        -webkit-overflow-scrolling: touch;
+    }
+    .table td,
+    .table th {
+        padding-left: var(--s2);
+        padding-right: var(--s2);
+    }
+    .ph {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+    .ph-actions {
+        flex-wrap: wrap;
+    }
+    nav.tabs,
+    div.tabs,
+    .seg {
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        flex-wrap: nowrap;
+    }
+    nav.tabs > *,
+    div.tabs > *,
+    .seg > * {
+        flex: none;
+        white-space: nowrap;
+    }
+}

@@ -36,4 +36,13 @@ defineProps<{ title?: string; sub?: string }>();
     gap: var(--s2);
     align-items: center;
 }
+@media (max-width: 759px) {
+    .ph {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+    .ph-actions {
+        flex-wrap: wrap;
+    }
+}
 </style>

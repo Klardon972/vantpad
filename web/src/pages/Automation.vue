@@ -180,4 +180,10 @@ h2 {
 .more {
     justify-self: center;
 }
+@media (max-width: 759px) {
+    .log-head {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
 </style>

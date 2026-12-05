@@ -480,4 +480,19 @@ void del;
     display: flex;
     justify-content: end;
 }
+@media (max-width: 759px) {
+    /* Personenliste: Name und Balken oben, Zahlen darunter */
+    .prow {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 4px;
+        padding: 6px 0;
+    }
+    .prow > :nth-child(2) {
+        grid-column: 1 / -1;
+        order: 3;
+    }
+    .prow > * {
+        min-width: 0;
+    }
+}
 </style>

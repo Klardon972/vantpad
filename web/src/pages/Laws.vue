@@ -642,4 +642,17 @@ h4 {
         width: 100%;
     }
 }
+@media (max-width: 759px) {
+    .search {
+        width: 100%;
+    }
+    .layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .side {
+        position: static;
+        max-height: 220px;
+        overflow: auto;
+    }
+}
 </style>
