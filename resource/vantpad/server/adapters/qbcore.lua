@@ -39,6 +39,16 @@ function A.player(src)
         job = d.job.name,
         grade = tonumber(d.job.grade and (d.job.grade.level or d.job.grade)) or 0,
         onDuty = d.job.onduty == true,
+        groups = (function()
+            local g = {}
+            local perms = QB.Functions.GetPermission and QB.Functions.GetPermission(src)
+            if type(perms) == 'table' then
+                for k, v in pairs(perms) do g[#g + 1] = type(k) == 'string' and v and k or tostring(v) end
+            elseif type(perms) == 'string' then
+                g[1] = perms
+            end
+            return g
+        end)(),
         hasItem = function(item)
             if GetResourceState('qb-inventory') == 'started' then
                 local ok, res = pcall(function() return exports['qb-inventory']:HasItem(src, item) end)

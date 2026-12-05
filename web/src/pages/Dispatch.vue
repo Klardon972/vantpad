@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask, askText } from '../lib/dialog';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import GtaMap, { type MapItem } from '../components/GtaMap.vue';
@@ -131,6 +132,20 @@ const mapItems = computed<MapItem[]>(() => {
         if (!u.position) continue;
         items.push({ id: `u${u.id}`, kind: 'player', x: u.position.x, y: u.position.y, color: u.color, label: u.initials, title: `${u.name} · ${UNIT_STATUS[u.status].label}` });
     }
+    // Kollegen im Dienst ohne Einheit (wie FiveNet-Leitstelle: alle Kräfte auf der Karte)
+    for (const p of st.value.onDuty ?? []) {
+        if (p.unit || !p.position) continue;
+        items.push({
+            id: `p${p.identifier}`,
+            kind: 'player',
+            x: p.position.x,
+            y: p.position.y,
+            heading: p.position.heading,
+            color: '#94a3b8',
+            label: p.name.split(' ')[0],
+            title: `${p.name} · ohne Einheit${p.position.inVehicle ? ' · im Fahrzeug' : ''}`,
+        });
+    }
     return items;
 });
 const focus = ref<{ x: number; y: number } | null>(null);
@@ -150,11 +165,13 @@ async function assign(dispatchId: number, unitId: number, mode: 'request' | 'for
     assignFor.value = null;
 }
 const memberFor = ref<number | null>(null);
-function panic() {
-    if (confirm('Panikknopf auslösen? Alle Kollegen im Dienst werden alarmiert.')) act(() => post('/api/dispatch/panic'), 'Panikknopf ausgelöst.');
+async function panic() {
+    if (await ask('Panikknopf auslösen? Alle Kollegen im Dienst werden alarmiert.')) act(() => post('/api/dispatch/panic'), 'Panikknopf ausgelöst.');
 }
-function decline(id: number) {
-    const reason = prompt('Grund (optional):') || undefined;
+async function decline(id: number) {
+    const r = await askText('Einsatz ablehnen. Grund (optional):', { confirmLabel: 'Ablehnen' });
+    if (r === null) return;
+    const reason = r || undefined;
     act(() => post(q(`/api/dispatch/dispatches/${id}/decline`), { reason }));
 }
 
@@ -202,7 +219,7 @@ async function moveUnit(i: number, dir: -1 | 1) {
     await act(() => put(q('/api/dispatch/units-order'), { ids }));
 }
 async function removeUnit(u: any) {
-    if (!confirm(`Einheit „${u.name}“ löschen?`)) return;
+    if (!(await ask(`Einheit „${u.name}“ löschen?`))) return;
     await act(() => api('DELETE', q(`/api/dispatch/units/${u.id}`)), 'Einheit gelöscht.');
 }
 

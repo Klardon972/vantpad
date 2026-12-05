@@ -160,6 +160,7 @@ local function collectPlayers()
                 heading = (ped ~= 0 and GetEntityHeading(ped) or 0.0) + 0.0,
                 inVehicle = ped ~= 0 and GetVehiclePedIsIn(ped, false) ~= 0,
                 hidden = hidden,
+                groups = VP.groups(src, p),
             }
         end
     end
@@ -229,7 +230,7 @@ RegisterNetEvent('vantpad:requestLogin', function()
         TriggerClientEvent('vantpad:login', src, nil, 'Kein Charakter geladen.')
         return
     end
-    VP.request('POST', '/api/fivem/login-token', { license = license, identifier = p.identifier }, function(status, body)
+    VP.request('POST', '/api/fivem/login-token', { license = license, identifier = p.identifier, groups = VP.groups(src, p) }, function(status, body)
         if status == 200 and body and body.token then
             local url
             if VP.mode == 'fallback' then

@@ -5,6 +5,7 @@ import Icon from '../components/Icon.vue';
 import MarkdownEditor from '../components/MarkdownEditor.vue';
 import PageHeader from '../components/PageHeader.vue';
 import { api, del, get, post, put } from '../lib/api';
+import { ask } from '../lib/dialog';
 import { renderMarkdown } from '../lib/markdown';
 import { session } from '../lib/session';
 
@@ -48,7 +49,7 @@ async function updateCategory(c: any) {
     }
 }
 async function deleteCategory(c: any) {
-    if (!confirm(`Kategorie „${c.name}“ löschen? ${c.docs} Dokument(e) behalten ihren Inhalt und verlieren nur die Kategorie.`)) return;
+    if (!(await ask(`Kategorie „${c.name}“ löschen? ${c.docs} Dokument(e) behalten ihren Inhalt und verlieren nur die Kategorie.`))) return;
     try {
         await del(`/api/documents/categories/${c.id}`);
         await load();
@@ -155,7 +156,7 @@ async function saveTemplate() {
     }
 }
 async function deleteTemplate(t: any) {
-    if (!confirm(`Vorlage „${t.title}“ löschen? Bereits erstellte Dokumente bleiben erhalten.`)) return;
+    if (!(await ask(`Vorlage „${t.title}“ löschen? Bereits erstellte Dokumente bleiben erhalten.`))) return;
     await del(`/api/documents/templates/${t.id}`).catch((e) => (error.value = e.message));
     await load();
 }

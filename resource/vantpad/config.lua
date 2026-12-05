@@ -12,6 +12,8 @@ Config = {}
 -- Taste für das Tablet (Spieler können sie in den GTA-Einstellungen ändern)
 Config.TabletKey = 'F5'
 Config.TabletCommand = 'vantpad'
+-- Spielfigur hält beim Öffnen ein Tablet in der Hand (Animation + Prop)
+Config.TabletProp = true
 
 -- Framework erzwingen: 'auto', 'esx', 'qbcore' oder 'standalone'
 Config.Framework = 'auto'
@@ -38,6 +40,11 @@ Config.EmergencyJobs = { 'police', 'ambulance' }
 Config.StandaloneJobs = {
     -- police = { label = 'Polizei', grades = { { grade = 0, name = 'recruit', label = 'Anwärter' }, { grade = 1, name = 'officer', label = 'Beamter' } } },
 }
+
+-- Superuser-Modus: Welche Gruppen ihn nutzen duerfen, stellst du in VantPad unter Fraktionen > Superuser ein
+-- (Standard: pl, tl, projektleitung, teamleitung, superadmin). Die Resource meldet dazu die Framework-Gruppe
+-- (ESX: xPlayer.getGroup(), QBCore: Rechte) und diese ACE-Gruppen (add_principal identifier.license:xxx group.pl):
+Config.SuperuserAce = { 'pl', 'tl', 'projektleitung', 'teamleitung', 'superadmin', 'admin' }
 
 -- Notbetrieb: Ist der VantPad-Server nicht erreichbar, laeuft VantPad im FiveM-Server weiter (nur im Spiel nutzbar).
 -- Nutzt dieselbe Datenbank (mysql_connection_string). Schaltet automatisch zurueck, sobald der Server wieder antwortet.

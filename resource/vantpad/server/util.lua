@@ -73,6 +73,23 @@ function VP.await(method, path, data)
 end
 
 --- "license:abc" des Spielers
+--- Gruppen des Spielers fuer den Superuser-Modus: Framework-Gruppe (ESX group / QBCore-Rechte) und
+--- ACE-Gruppen aus Config.SuperuserAce (z. B. group.pl). Wer die ACE "vantpad.superuser" hat, darf immer.
+function VP.groups(src, p)
+    local out, seen = {}, {}
+    local function add(g)
+        if type(g) ~= 'string' or g == '' or seen[g] then return end
+        seen[g] = true
+        out[#out + 1] = g
+    end
+    if p and p.groups then for _, g in ipairs(p.groups) do add(g) end end
+    for _, g in ipairs(Config.SuperuserAce or {}) do
+        if IsPlayerAceAllowed(src, 'group.' .. g) then add(g) end
+    end
+    if IsPlayerAceAllowed(src, 'vantpad.superuser') then add('ace:vantpad.superuser') end
+    return out
+end
+
 function VP.license(src)
     for _, id in ipairs(GetPlayerIdentifiers(src)) do
         if id:sub(1, 8) == 'license:' then return id end

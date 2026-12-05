@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 import { onMounted, ref } from 'vue';
 import Icon from '../components/Icon.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -28,7 +29,7 @@ async function run(fn: () => Promise<unknown>) {
 }
 const add = () => run(() => post('/api/citizen-labels', n.value)).then(() => (n.value = { name: '', color: '#f43f5e', defaultDays: null, global: false }));
 const save = (l: any) => run(() => api('PATCH', `/api/citizen-labels/${l.id}`, { name: l.name, color: l.color, defaultDays: l.defaultDays || null }));
-const remove = (l: any) => confirm(`Label „${l.name}“ löschen? Es wird bei ${l.uses} Person(en) entfernt.`) && run(() => del(`/api/citizen-labels/${l.id}`));
+const remove = async (l: any) => (await ask(`Label „${l.name}“ löschen? Es wird bei ${l.uses} Person(en) entfernt.`)) && run(() => del(`/api/citizen-labels/${l.id}`));
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 // Aktenteil der Bürgerakte: Fahndung, Punkte, Blutgruppe, Labels, Vermerke, Verlauf.
 import { computed, onMounted, ref } from 'vue';
 import { del, get, post, put, api } from '../lib/api';
@@ -59,9 +60,9 @@ const changePoints = (sign: 1 | -1) => run(() => api('PATCH', `/api/citizens/${e
 const saveBlood = () => run(() => api('PATCH', `/api/citizens/${enc.value}/props`, { reason: reason.value, bloodType: blood.value }));
 const savePhoto = () => run(() => api('PATCH', `/api/citizens/${enc.value}/props`, { reason: reason.value, mugshot: photo.value.trim() || null }));
 const addLabel = () => labelId.value && run(() => post(`/api/citizens/${enc.value}/labels`, { labelId: labelId.value, days: days.value || undefined }));
-const removeLabel = (id: number) => confirm('Label entfernen?') && run(() => del(`/api/citizens/${enc.value}/labels/${id}`));
+const removeLabel = async (id: number) => (await ask('Label entfernen?')) && run(() => del(`/api/citizens/${enc.value}/labels/${id}`));
 const addNote = () => run(() => post(`/api/citizens/${enc.value}/notes`, { content: noteText.value, visibility: noteAll.value ? 'all' : 'faction' })).then(() => (noteText.value = ''));
-const deleteNote = (id: number) => confirm('Vermerk löschen?') && run(() => del(`/api/notes/${id}`));
+const deleteNote = async (id: number) => (await ask('Vermerk löschen?')) && run(() => del(`/api/notes/${id}`));
 
 const freeLabels = computed(() => allLabels.value.filter((l) => !props.data.labels.some((x: any) => x.id === l.id)));
 

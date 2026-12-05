@@ -865,6 +865,18 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 10,
+        name: 'superuser',
+        up: [
+            // Superuser-Modus je Sitzung (an/aus), optional als andere Fraktion/Rang handeln
+            `ALTER TABLE vp_sessions ADD COLUMN IF NOT EXISTS superuser TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS su_faction INT UNSIGNED NULL, ADD COLUMN IF NOT EXISTS su_grade INT NULL`,
+            // Gruppen aus dem Spiel (ESX-Gruppe, QBCore-Rechte, ACE), zuletzt gesehen
+            `ALTER TABLE vp_accounts ADD COLUMN IF NOT EXISTS game_groups JSON NULL`,
+            `UPDATE vp_sessions s JOIN vp_accounts a ON a.id = s.account_id SET s.superuser = 1 WHERE a.superadmin = 1`,
+            `INSERT IGNORE INTO vp_settings (k, v) VALUES ('superuser_groups', '["pl","tl","projektleitung","teamleitung","superadmin"]')`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

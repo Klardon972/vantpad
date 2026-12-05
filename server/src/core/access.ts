@@ -46,9 +46,44 @@ export function parseFaction(r: Row): FactionRow {
  *
  * Rechte = Rang-Rechte ∪ Sonderrechte(grant) − Sonderrechte(deny), begrenzt auf aktivierte Module.
  */
-export async function resolveAccess(ctx: AppContext, accountId: number, superadmin: boolean, identifier: string | null): Promise<Access> {
+export async function resolveAccess(
+    ctx: AppContext,
+    accountId: number,
+    superadmin: boolean,
+    identifier: string | null,
+    suFaction: number | null = null,
+    suGrade: number | null = null,
+): Promise<Access> {
     const pool = ctx.requirePool();
     const access: Access = { accountId, superadmin, identifier, citizen: null, faction: null, rank: null, perms: new Set() };
+
+    // Superuser handelt als gewählte Fraktion (wie in FiveNet: Job im Superuser-Modus wählen)
+    if (suFaction != null) {
+        if (identifier && ctx.adapter) access.citizen = await ctx.adapter.getCitizen(identifier);
+        const [f] = await pool.query<Row[]>('SELECT * FROM vp_factions WHERE id = ?', [suFaction]);
+        if (f[0]) {
+            access.faction = parseFaction(f[0]);
+            const [r] = await pool.query<Row[]>(
+                suGrade != null
+                    ? 'SELECT id, grade, label FROM vp_ranks WHERE faction_id = ? AND grade <= ? ORDER BY grade DESC LIMIT 1'
+                    : 'SELECT id, grade, label FROM vp_ranks WHERE faction_id = ? ORDER BY grade DESC LIMIT 1',
+                suGrade != null ? [suFaction, suGrade] : [suFaction],
+            );
+            if (r[0]) access.rank = { id: Number(r[0].id), grade: Number(r[0].grade), label: String(r[0].label) };
+        }
+        if (suGrade != null && access.faction && access.rank) {
+            // Rang simulieren: genau die Rechte dieses Rangs (Sicht prüfen), Superuser-Bereiche bleiben erreichbar
+            const [p] = await pool.query<Row[]>('SELECT perm FROM vp_rank_permissions WHERE rank_id = ?', [access.rank.id]);
+            const modules = new Set<string>(access.faction.modules);
+            for (const row of p) {
+                const def = PERMISSIONS.find((x) => x.id === row.perm);
+                if (def && (def.module === 'core' || modules.has(def.module))) access.perms.add(String(row.perm));
+            }
+            return access;
+        }
+        for (const p of PERMISSIONS) access.perms.add(p.id);
+        return access;
+    }
 
     if (identifier && ctx.adapter) {
         access.citizen = await ctx.adapter.getCitizen(identifier);

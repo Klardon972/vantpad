@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -48,7 +49,7 @@ async function run(fn: () => Promise<unknown>) {
 }
 const setWanted = () => run(() => put(`/api/vehicles/${encodeURIComponent(d.value.vehicle.plate)}/wanted`, { wanted: !d.value.wanted, reason: reason.value, days: d.value.wanted ? null : days.value }));
 const addNote = () => run(() => post(`/api/vehicles/${encodeURIComponent(d.value.vehicle.plate)}/notes`, { content: noteText.value, visibility: noteAll.value ? 'all' : 'faction' })).then(() => (noteText.value = ''));
-const deleteNote = (id: number) => confirm('Vermerk löschen?') && run(() => del(`/api/notes/${id}`));
+const deleteNote = async (id: number) => (await ask('Vermerk löschen?')) && run(() => del(`/api/notes/${id}`));
 const model = (m: string | null) => (!m ? 'unbekannt' : /^-?\d+$/.test(m) ? `Hash ${m}` : m.charAt(0).toUpperCase() + m.slice(1));
 const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieben', wanted_cleared: 'hat die Fahndung aufgehoben', note_added: 'hat einen Vermerk angelegt', note_deleted: 'hat einen Vermerk gelöscht' };
 </script>

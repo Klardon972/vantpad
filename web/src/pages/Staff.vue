@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
@@ -167,7 +168,7 @@ async function saveConduct() {
         await loadConduct();
     }
 }
-const removeConduct = (e: any) => confirm(e.draft ? 'Entwurf endgültig löschen?' : 'Eintrag löschen? Er kann später wiederhergestellt werden.') && run(async () => {
+const removeConduct = async (e: any) => (await ask(e.draft ? 'Entwurf endgültig löschen?' : 'Eintrag löschen? Er kann später wiederhergestellt werden.')) && run(async () => {
     await del(`/api/staff/conduct/${e.id}`);
     cd.open = null;
     await loadConduct();
@@ -189,7 +190,7 @@ const saveLabel = (l: any) => run(async () => {
     await put(`/api/staff/labels/${l.id}`, { name: l.name, color: l.color });
     await loadColleagues();
 });
-const removeLabel = (l: any) => confirm(`Label „${l.name}“ löschen? Es wird bei ${l.members} Kollegen entfernt.`) && run(async () => {
+const removeLabel = async (l: any) => (await ask(`Label „${l.name}“ löschen? Es wird bei ${l.members} Kollegen entfernt.`)) && run(async () => {
     await del(`/api/staff/labels/${l.id}`);
     await loadColleagues();
 });

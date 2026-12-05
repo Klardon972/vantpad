@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 // Nachrichten: persönliches Postfach und Fraktionspostfächer, Unterhaltungen mit mehreren Teilnehmern, Dokument-Anhänge.
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -125,19 +126,19 @@ async function flag(t: any, f: Record<string, boolean>) {
     }
 }
 async function leave() {
-    if (!window.confirm('Unterhaltung verlassen? Neue Nachrichten erhältst du dann nicht mehr.')) return;
+    if (!(await ask('Unterhaltung verlassen? Neue Nachrichten erhältst du dann nicht mehr.'))) return;
     if (await act(() => post(`/api/mail/threads/${current.value.id}/leave`, { box: boxId.value }), 'Unterhaltung verlassen.')) {
         current.value = null;
         await loadThreads();
     }
 }
 async function deleteMsg(m: any) {
-    if (!window.confirm('Nachricht löschen?')) return;
+    if (!(await ask('Nachricht löschen?'))) return;
     if (await act(() => del(`/api/mail/messages/${m.id}`))) await openThread(current.value.id, true);
 }
 async function blockSender(m: any) {
     const p = current.value.participants.find((x: any) => x.id === m.mailboxId);
-    if (!p || !window.confirm(`${p.label} (${p.address}) blockieren? Neue Unterhaltungen von dort kommen dann nicht mehr an.`)) return;
+    if (!p || !(await ask(`${p.label} (${p.address}) blockieren? Neue Unterhaltungen von dort kommen dann nicht mehr an.`))) return;
     await act(() => post(`/api/mail/boxes/${boxId.value}/block`, { address: p.address, block: true }), `${p.label} blockiert.`);
 }
 

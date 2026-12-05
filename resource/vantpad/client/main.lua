@@ -3,12 +3,81 @@
 local open = false
 local loaded = false
 
+-- ------------------------------------------------------------------ Tablet in der Hand
+local ANIM_DICT = 'amb@code_human_in_bus_passenger_idles@female@tablet@base'
+local ANIM_NAME = 'base'
+local PROP_MODEL = 'prop_cs_tablet'
+local prop = nil
+local propToken = 0 -- schützt vor verspätetem Laden nach schnellem Schließen
+
+local function loadWithTimeout(request, isLoaded, ms)
+    request()
+    local deadline = GetGameTimer() + ms
+    while not isLoaded() do
+        if GetGameTimer() > deadline then return false end
+        Wait(10)
+    end
+    return true
+end
+
+local function removeProp()
+    propToken = propToken + 1
+    local ped = PlayerPedId()
+    if prop and DoesEntityExist(prop) then DeleteEntity(prop) end
+    prop = nil
+    if IsEntityPlayingAnim(ped, ANIM_DICT, ANIM_NAME, 3) then StopAnimTask(ped, ANIM_DICT, ANIM_NAME, 1.0) end
+end
+
+local function holdTablet()
+    if not Config.TabletProp then return end
+    removeProp()
+    local token = propToken
+    CreateThread(function()
+        local ped = PlayerPedId()
+        if IsEntityDead(ped) or IsPedInAnyVehicle(ped, false) and GetPedInVehicleSeat(GetVehiclePedIsIn(ped, false), -1) == ped then
+            return -- tot oder am Steuer: kein Tablet in der Hand
+        end
+        local model = GetHashKey(PROP_MODEL)
+        local okDict = loadWithTimeout(function() RequestAnimDict(ANIM_DICT) end, function() return HasAnimDictLoaded(ANIM_DICT) end, 2000)
+        local okModel = loadWithTimeout(function() RequestModel(model) end, function() return HasModelLoaded(model) end, 2000)
+        if token ~= propToken or not open then
+            if okModel then SetModelAsNoLongerNeeded(model) end
+            return
+        end
+        if okModel then
+            local c = GetEntityCoords(ped)
+            prop = CreateObject(model, c.x, c.y, c.z + 0.2, true, true, false)
+            SetEntityCollision(prop, false, false)
+            AttachEntityToEntity(prop, ped, GetPedBoneIndex(ped, 60309), 0.03, 0.002, -0.0, 10.0, 160.0, 0.0, true, false, false, false, 2, true)
+            SetModelAsNoLongerNeeded(model)
+        end
+        if okDict then TaskPlayAnim(ped, ANIM_DICT, ANIM_NAME, 3.0, 3.0, -1, 49, 0, false, false, false) end
+        -- Tablet weg, wenn der Spieler stirbt oder die Animation abgebrochen wird (z. B. durch Ragdoll)
+        while token == propToken and open do
+            Wait(500)
+            ped = PlayerPedId()
+            if IsEntityDead(ped) then
+                removeProp()
+                break
+            end
+            if okDict and not IsEntityPlayingAnim(ped, ANIM_DICT, ANIM_NAME, 3) and not IsPedRagdoll(ped) then
+                TaskPlayAnim(ped, ANIM_DICT, ANIM_NAME, 3.0, 3.0, -1, 49, 0, false, false, false)
+            end
+        end
+    end)
+end
+
+AddEventHandler('onResourceStop', function(name)
+    if name == GetCurrentResourceName() then removeProp() end
+end)
+
 local function setOpen(state)
     open = state
     SetNuiFocus(state, state)
     -- Keine Eingaben ans Spiel durchreichen, solange das Tablet offen ist (sonst lösen Keybinds beim Tippen aus)
     SetNuiFocusKeepInput(false)
     SendNUIMessage({ type = state and 'open' or 'close' })
+    if state then holdTablet() else removeProp() end
 end
 
 RegisterNetEvent('vantpad:login', function(url, err)

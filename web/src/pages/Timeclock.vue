@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask, askText } from '../lib/dialog';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import { api, del, get, post } from '../lib/api';
@@ -93,7 +94,7 @@ async function saveForm() {
     }
 }
 async function removeEntry(e: any) {
-    const note = prompt('Begründung für das Löschen:');
+    const note = await askText('Dienstzeit löschen. Begründung (Pflicht):', { required: true, confirmLabel: 'Löschen' });
     if (!note) return;
     try {
         await api('DELETE', `/api/timeclock/entries/${e.id}`, { note });

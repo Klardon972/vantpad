@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import Icon from '../components/Icon.vue';
 import PageHeader from '../components/PageHeader.vue';
-import { get, patch, post } from '../lib/api';
+import { get, patch, post, put } from '../lib/api';
 
 const factions = ref<any[]>([]);
 const suggestions = ref<any[]>([]);
@@ -59,6 +59,27 @@ async function sync() {
 }
 
 const tplLabel = (id: string) => templates.value.find((t) => t.id === id)?.label ?? id;
+
+// Superuser-Gruppen (wer den Superuser-Modus nutzen darf)
+const su = ref<{ groups: string[]; accounts: any[] } | null>(null);
+const suText = ref('');
+const suSaved = ref('');
+async function loadSu() {
+    su.value = await get('/api/admin/superuser-groups').catch(() => null);
+    suText.value = su.value?.groups.join(', ') ?? '';
+}
+onMounted(loadSu);
+async function saveSu() {
+    try {
+        const groups = suText.value.split(/[,\s]+/).map((g) => g.trim()).filter(Boolean);
+        await put('/api/admin/superuser-groups', { groups });
+        suSaved.value = 'Gespeichert.';
+        await loadSu();
+    } catch (e: any) {
+        error.value = e.message;
+    }
+}
+const allowed = (groups: string[]) => groups.some((g) => g === 'ace:vantpad.superuser' || su.value?.groups.includes(g));
 </script>
 
 <template>
@@ -118,10 +139,52 @@ const tplLabel = (id: string) => templates.value.find((t) => t.id === id)?.label
                 </tbody>
             </table>
         </template>
+
+        <h2 class="sec">Superuser-Modus</h2>
+        <div class="panel su-box">
+            <p class="muted small">
+                Spieler mit einer dieser Gruppen können im Tablet oben rechts den Superuser-Modus einschalten: volle Rechte in allen
+                Fraktionen, als beliebige Fraktion und Rang handeln. Gruppen kommen aus dem Spiel (ESX-Gruppe, QBCore-Rechte,
+                ACE-Gruppen aus <code>Config.SuperuserAce</code>). Die ACE <code>vantpad.superuser</code> berechtigt immer.
+            </p>
+            <div class="su-row">
+                <input v-model="suText" class="input" placeholder="pl, tl, projektleitung" @input="suSaved = ''" />
+                <button class="btn sm primary" @click="saveSu">Speichern</button>
+                <span class="faint small">{{ suSaved }}</span>
+            </div>
+            <table v-if="su?.accounts.length" class="table compact">
+                <thead>
+                    <tr><th>Konto</th><th>Gruppen im Spiel</th><th>Superuser</th></tr>
+                </thead>
+                <tbody>
+                    <tr v-for="a in su.accounts" :key="a.id">
+                        <td>{{ a.username ?? a.identifier ?? `#${a.id}` }}</td>
+                        <td class="muted">{{ a.groups.join(', ') }}</td>
+                        <td>{{ a.superadmin || allowed(a.groups) ? 'darf' : '–' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p v-else class="faint small">Noch keine Spielgruppen gesehen. Sie werden gemeldet, sobald Spieler online sind.</p>
+        </div>
     </div>
 </template>
 
 <style scoped>
+.su-box {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.su-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.su-row .input {
+    max-width: 420px;
+}
+
 .page {
     padding: var(--s6) var(--s6) var(--s7);
     max-width: 1100px;

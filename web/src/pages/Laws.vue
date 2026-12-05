@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 // Gesetzbuch: Gesetze lesen, durchsuchen und (mit Recht) bearbeiten. Rechner unter /laws/calculator.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -134,7 +135,7 @@ async function saveLaw() {
     await loadBooks();
 }
 async function removeLaw(l: any) {
-    if (!window.confirm(`§ ${l.num} ${l.title} löschen?`)) return;
+    if (!(await ask(`§ ${l.num} ${l.title} löschen?`))) return;
     if (await act(() => del(`/api/laws/${l.id}`), 'Vorschrift gelöscht.')) {
         await openBook(book.value.slug);
         await loadBooks();
@@ -163,7 +164,7 @@ async function saveBook() {
     else await router.push(`/laws/${slug}`);
 }
 async function removeBook() {
-    if (!window.confirm(`Gesetzbuch „${book.value.title}“ mit allen Vorschriften löschen?`)) return;
+    if (!(await ask(`Gesetzbuch „${book.value.title}“ mit allen Vorschriften löschen?`))) return;
     if (await act(() => del(`/api/laws/books/${book.value.id}`), 'Gesetzbuch gelöscht.')) {
         await loadBooks();
         router.push('/laws');

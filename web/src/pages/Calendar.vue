@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 // Kalender: Monat, Woche, Liste. Fraktions-, Geburtstags- und persönliche Kalender, Serien, Einladungen und Zusagen.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -170,7 +171,7 @@ async function share() {
     }
 }
 async function removeEntry() {
-    if (!window.confirm(`„${detail.value.title}“ löschen? Teilnehmer werden benachrichtigt.${detail.value.repeat ? ' Die ganze Serie wird gelöscht.' : ''}`)) return;
+    if (!(await ask(`„${detail.value.title}“ löschen? Teilnehmer werden benachrichtigt.${detail.value.repeat ? ' Die ganze Serie wird gelöscht.' : ''}`))) return;
     if (await act(() => del(`/api/calendar/entries/${detail.value.id}`), 'Termin gelöscht.')) {
         closeDetail();
         await load();
@@ -304,7 +305,7 @@ async function saveCal() {
     }
 }
 async function removeCal() {
-    if (!window.confirm(`Kalender „${calForm.name}“ mit allen Terminen löschen?`)) return;
+    if (!(await ask(`Kalender „${calForm.name}“ mit allen Terminen löschen?`))) return;
     if (await act(() => del(`/api/calendars/${calForm.id}`), 'Kalender gelöscht.')) {
         calOpen.value = false;
         await loadCals();

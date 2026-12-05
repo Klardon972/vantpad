@@ -1,0 +1,126 @@
+<script setup lang="ts">
+// Ein Blatt Papier mit Briefkopf der Fraktion, Titel (Slot), Inhalt (Default-Slot), Unterschrift und Dienstsiegel.
+import { computed, ref, watchEffect } from 'vue';
+import { get } from '../lib/api';
+import { session } from '../lib/session';
+import '../styles/paper.css';
+
+const props = defineProps<{
+    factionId: number | null;
+    category: { name: string; color: string } | null;
+    number?: number | null;
+    date?: string | null;
+    author?: string | null;
+    authorJob?: string | null;
+    /** Ist der Verfasser die angemeldete Person? Dann kann der Rang angezeigt werden. */
+    authorIsMe?: boolean;
+    draft?: boolean;
+    closed?: boolean;
+}>();
+
+interface FactionInfo {
+    id: number;
+    label: string;
+    color: string;
+}
+const base = import.meta.env.BASE_URL;
+
+// Fraktionen nur einmal laden (Serveradmins sehen alle, sonst nur die eigene)
+const cache: { list: FactionInfo[] | null; loading: Promise<FactionInfo[]> | null } = ((globalThis as any).__vpFactionCache ??= { list: null, loading: null });
+const factions = ref<FactionInfo[]>(cache.list ?? []);
+watchEffect(() => {
+    if (cache.list || !props.factionId || props.factionId === session.me?.faction?.id) return;
+    cache.loading ??= get<FactionInfo[]>('/api/factions').catch(() => []);
+    cache.loading.then((l) => (factions.value = cache.list = l));
+});
+
+const faction = computed<FactionInfo | null>(() => {
+    const mine = session.me?.faction;
+    if (mine && (props.factionId == null || mine.id === props.factionId)) return mine;
+    return factions.value.find((f) => f.id === props.factionId) ?? null;
+});
+const color = computed(() => faction.value?.color ?? '#8b5cf6');
+const orgName = computed(() => faction.value?.label ?? 'VantageRP');
+const shortName = computed(() =>
+    orgName.value
+        .split(/\s+/)
+        .filter((w) => w.length > 2 || /^[A-ZÄÖÜ]{2,}$/.test(w))
+        .map((w) => (/^[A-ZÄÖÜ]{2,5}$/.test(w) ? w : w[0]))
+        .join('')
+        .slice(0, 5)
+        .toUpperCase(),
+);
+const authorRank = computed(() => (props.authorIsMe ? (session.me?.rank?.label ?? null) : null));
+
+const dateText = computed(() => {
+    const d = props.date ? new Date(props.date) : new Date();
+    return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+});
+const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${String(props.number).padStart(5, '0')}` : 'wird vergeben'));
+</script>
+
+<template>
+    <article class="sheet">
+        <div v-if="draft" class="watermark"><span>ENTWURF</span></div>
+        <div class="lh-stripe" :style="{ background: color }" />
+        <header class="lh sheet-pad">
+            <div class="lh-emblem" :style="{ '--fc': color }"><img :src="`${base}brand/emblem-128.png`" alt="" /></div>
+            <div class="lh-org">
+                <div class="lh-name">{{ orgName }}</div>
+                <div class="lh-sub">Vantage City · Amtliches Schriftstück</div>
+                <div v-if="category" class="lh-cat"><i :style="{ background: category.color }" />{{ category.name }}</div>
+            </div>
+            <dl class="lh-meta">
+                <dt>Aktenzeichen</dt>
+                <dd>{{ fileNo }}</dd>
+                <dt>Datum</dt>
+                <dd>{{ dateText }}</dd>
+                <dt>Verfasser</dt>
+                <dd>{{ author || '–' }}</dd>
+                <template v-if="authorRank">
+                    <dt>Dienstgrad</dt>
+                    <dd>{{ authorRank }}</dd>
+                </template>
+            </dl>
+        </header>
+        <div class="sheet-pad">
+            <slot name="title" />
+        </div>
+        <div class="sheet-pad body-wrap">
+            <slot />
+        </div>
+        <footer class="sheet-pad">
+            <div class="sign">
+                <div class="sign-block">
+                    <div class="sign-name">{{ draft ? '' : author }}</div>
+                    <div class="sign-line">
+                        {{ author || 'Verfasser' }}<template v-if="authorRank">, {{ authorRank }}</template>
+                        <br />{{ orgName }}
+                    </div>
+                </div>
+                <div v-if="!draft" class="stamp" :style="{ '--sc': color }">
+                    <div>
+                        {{ closed ? 'ABGESCHLOSSEN' : 'DIENSTSIEGEL' }}
+                        <b>{{ shortName || 'VP' }}</b>
+                        VANTAGE CITY
+                    </div>
+                </div>
+            </div>
+            <div class="sheet-foot">
+                <span>{{ orgName }} · {{ fileNo }}</span>
+                <span>Erstellt mit VantPad</span>
+            </div>
+        </footer>
+    </article>
+</template>
+
+<style scoped>
+.body-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+.lh-stripe {
+    z-index: 1;
+}
+</style>

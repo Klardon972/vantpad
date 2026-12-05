@@ -46,9 +46,22 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
         const unitOf = new Map(um.map((r) => [String(r.identifier), { id: Number(r.id), name: String(r.name), initials: String(r.initials), color: String(r.color), status: String(r.status) }]));
 
         const players = [];
+        // Warum fehlen Spieler? Für einen klaren Hinweis statt einer leeren Karte
+        const why = { total: ctx.fivem.players.size, offDuty: 0, hidden: 0, otherFaction: 0 };
         for (const p of ctx.fivem.players.values()) {
             const f = byJob.get(p.job);
-            if (!f || !p.onDuty || p.hidden) continue;
+            if (!f) {
+                why.otherFaction++;
+                continue;
+            }
+            if (!p.onDuty) {
+                why.offDuty++;
+                continue;
+            }
+            if (p.hidden) {
+                why.hidden++;
+                continue;
+            }
             players.push({
                 identifier: p.identifier,
                 name: p.name,
@@ -97,9 +110,32 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
             canDelete: canDeleteMarker(access, key, r),
         }));
 
+        // Einheiten der sichtbaren Fraktionen mit Status und Einsatz (wie FiveNet-Livemap)
+        const units = [];
+        if (access.superadmin || access.perms.has('dispatch.view')) {
+            for (const f of factions) {
+                for (const u of await ctx.dispatch.units(f.id)) {
+                    if (!u.members.some((m) => m.onDuty)) continue;
+                    units.push({
+                        id: u.id,
+                        factionId: u.factionId,
+                        name: u.name,
+                        initials: u.initials,
+                        color: u.color,
+                        status: u.status,
+                        members: u.members.filter((m) => m.online).map((m) => m.name),
+                        dispatchIds: u.assignments.map((a) => a.dispatchId),
+                        position: u.position,
+                    });
+                }
+            }
+        }
+
         return {
             factions,
             players,
+            units,
+            why,
             dispatches,
             markers,
             gameConnected: ctx.fivemConnected,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/dialog';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -120,7 +121,7 @@ async function saveConduct() {
         await load();
     }
 }
-const removeConduct = (e: any) => confirm(e.draft ? 'Entwurf endgültig löschen?' : 'Eintrag löschen? Er kann wiederhergestellt werden.') && run(async () => {
+const removeConduct = async (e: any) => (await ask(e.draft ? 'Entwurf endgültig löschen?' : 'Eintrag löschen? Er kann wiederhergestellt werden.')) && run(async () => {
     await del(`/api/staff/conduct/${e.id}`);
     await load();
 });

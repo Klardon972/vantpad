@@ -37,6 +37,7 @@ function A.player(src)
         job = job.name,
         grade = tonumber(job.grade) or 0,
         onDuty = onDuty,
+        groups = { x.getGroup and x.getGroup() or x.group },
         hasItem = function(item)
             local it = x.getInventoryItem and x.getInventoryItem(item)
             return it ~= nil and (it.count or it.amount or 0) > 0

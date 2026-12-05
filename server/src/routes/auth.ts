@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
-import { accountForLicense, authenticate, createSession, sha256, verifyPassword } from '../core/auth.js';
+import { accountForLicense, authenticate, createSession, getSession, sha256, verifyPassword } from '../core/auth.js';
 import { MODULES, PERMISSIONS } from '../core/permissions.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -66,7 +66,17 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         const online = access.identifier ? ctx.fivem.players.get(access.identifier) : undefined;
         return {
-            account: { id: session.accountId, username: session.username, superadmin: session.superadmin, ingame: session.ingame },
+            account: {
+                id: session.accountId,
+                username: session.username,
+                superadmin: session.superadmin,
+                ingame: session.ingame,
+                canSuperuser: session.canSuperuser,
+                superuser: session.superuser,
+                suFaction: session.suFaction,
+                suGrade: session.suGrade,
+                groups: session.groups,
+            },
             citizen: access.citizen,
             faction: access.faction,
             rank: access.rank ? { ...access.rank, maxGrade } : null,
@@ -109,6 +119,41 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
             .strict()
             .parse(req.body);
         await ctx.requirePool().query('UPDATE vp_accounts SET prefs = ? WHERE id = ?', [JSON.stringify(prefs), session.accountId]);
+        return { ok: true };
+    });
+
+    /**
+     * Superuser-Modus ein/aus (wie FiveNet SetSuperuserMode). Optional als andere Fraktion und Rang handeln,
+     * z. B. um eine Fraktion einzurichten oder deren Sicht zu prüfen. Jeder Wechsel steht im Audit-Log.
+     */
+    app.post('/api/auth/superuser', async (req) => {
+        const session = await getSession(ctx, req);
+        if (!session) throw new HttpError(401, 'Bitte melde dich an.');
+        if (!session.canSuperuser) throw new HttpError(403, 'Dein Konto darf den Superuser-Modus nicht nutzen.');
+        const b = z
+            .object({ enabled: z.boolean(), factionId: z.number().int().nullable().optional(), grade: z.number().int().nullable().optional() })
+            .parse(req.body);
+        const pool = ctx.requirePool();
+        let factionId: number | null = null;
+        if (b.enabled && b.factionId != null) {
+            const [f] = await pool.query<Row[]>('SELECT id FROM vp_factions WHERE id = ?', [b.factionId]);
+            if (!f[0]) throw new HttpError(404, 'Fraktion nicht gefunden.');
+            factionId = b.factionId;
+        }
+        await pool.query('UPDATE vp_sessions SET superuser = ?, su_faction = ?, su_grade = ? WHERE token_hash = ?', [
+            b.enabled ? 1 : 0,
+            factionId,
+            factionId != null ? (b.grade ?? null) : null,
+            session.tokenHash,
+        ]);
+        await audit(pool, {
+            actor: session.identifier ?? `account:${session.accountId}`,
+            actorType: 'user',
+            action: b.enabled ? 'superuser.on' : 'superuser.off',
+            targetType: 'account',
+            targetId: session.accountId,
+            data: { factionId, grade: b.grade ?? null, groups: session.groups },
+        });
         return { ok: true };
     });
 

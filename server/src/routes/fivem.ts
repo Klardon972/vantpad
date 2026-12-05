@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
-import { newToken, safeEqual, sha256 } from '../core/auth.js';
+import { accountForLicense, newToken, rememberGroups, safeEqual, sha256 } from '../core/auth.js';
 import { syncWithFramework } from '../core/factions.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -56,8 +56,15 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
     /** Erzeugt einen Einmal-Anmeldelink für das Ingame-Tablet (60 s gültig). */
     app.post('/api/fivem/login-token', async (req) => {
         guard(req);
-        const body = z.object({ license: z.string().min(5).max(64), identifier: z.string().min(1).max(64) }).parse(req.body);
+        const body = z
+            .object({ license: z.string().min(5).max(64), identifier: z.string().min(1).max(64), groups: z.array(z.string().max(40)).max(20).optional() })
+            .parse(req.body);
         const pool = ctx.requirePool();
+        // Konto sofort anlegen und Gruppen merken, damit der Superuser-Modus schon bei der ersten Anmeldung verfügbar ist
+        if (body.groups) {
+            await accountForLicense(ctx, body.license);
+            await rememberGroups(ctx, body.license, body.groups);
+        }
         const token = newToken();
         await pool.query('INSERT INTO vp_login_tokens (token_hash, license, identifier, expires_at) VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 60 SECOND))', [
             sha256(token),
@@ -81,6 +88,8 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         heading: z.number(),
         inVehicle: z.boolean(),
         hidden: z.boolean(),
+        // Gruppen aus dem Spiel (ESX-Gruppe, QBCore-Rechte, ACE vantpad.superuser) – für den Superuser-Modus
+        groups: z.array(z.string().max(40)).max(20).optional(),
     });
 
     /** Vollständiger Spielerstand (alle paar Sekunden). Ersetzt den bisherigen Stand. */
@@ -91,6 +100,7 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         const next = new Map<string, (typeof players)[number] & { updatedAt: number }>();
         for (const p of players) next.set(p.identifier, { ...p, updatedAt: now });
         ctx.fivem.players = next;
+        for (const p of players) if (p.groups) await rememberGroups(ctx, p.license, p.groups).catch(() => {});
         await ctx.timeclock.sync();
         onPlayers();
         return { ok: true, commands: takeCommands() };

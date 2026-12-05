@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccessEditor from '../components/AccessEditor.vue';
+import DocSheet from '../components/DocSheet.vue';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
 import Icon from '../components/Icon.vue';
 import { api, del, get, post, put } from '../lib/api';
+import { ask, askText } from '../lib/dialog';
 import { ago, dateTime } from '../lib/format';
 import { describeDocActivity, REFERENCE_LABELS, REFERENCE_LABELS_IN, RELATION_LABELS, renderMarkdown, REQUEST_LABELS } from '../lib/markdown';
 
@@ -51,13 +53,16 @@ const myOpen = computed(() => openRequests.value.filter((r: any) => r.mine));
 // ------------------------------------------------------------ Aktionen
 const toggle = () => act(() => post(`/api/documents/${id.value}/toggle`, { closed: !d.value.closed }), d.value.closed ? 'Wieder geöffnet.' : 'Geschlossen.');
 const pin = (scope: 'personal' | 'faction') => act(() => post(`/api/documents/${id.value}/pin`, { scope, on: !d.value.pinned[scope] }));
-const takeOwnership = () => confirm('Besitz dieses Dokuments übernehmen?') && act(() => post(`/api/documents/${id.value}/owner`, {}), 'Du bist jetzt Besitzer.');
+const takeOwnership = async () => (await ask('Besitz dieses Dokuments übernehmen?')) && act(() => post(`/api/documents/${id.value}/owner`, {}), 'Du bist jetzt Besitzer.');
 async function remove() {
-    if (!confirm('Dokument in den Papierkorb verschieben?')) return;
+    if (!(await ask('Dokument in den Papierkorb verschieben?', { danger: true, confirmLabel: 'In den Papierkorb' }))) return;
     await act(() => del(`/api/documents/${id.value}`));
     if (!error.value) router.push('/documents');
 }
 const restore = () => act(() => post(`/api/documents/${id.value}/restore`), 'Wiederhergestellt.');
+function printDoc() {
+    window.print();
+}
 function copyLink() {
     navigator.clipboard?.writeText(`${location.origin}/documents/${id.value}`);
     notice.value = 'Link kopiert.';
@@ -96,8 +101,13 @@ const sendRequest = (kind: string, message?: string) =>
         reqOpen.value = false;
         reqMsg.value = '';
     });
-const decide = (rid: number, accept: boolean) => {
-    const reason = accept ? undefined : (prompt('Begründung (optional):') ?? undefined);
+const decide = async (rid: number, accept: boolean) => {
+    let reason: string | undefined;
+    if (!accept) {
+        const r = await askText('Anfrage ablehnen. Begründung (optional):', { placeholder: 'z. B. Nicht zuständig', confirmLabel: 'Ablehnen' });
+        if (r === null) return;
+        reason = r.trim() || undefined;
+    }
     return act(() => post(`/api/documents/${id.value}/requests/${rid}`, { accept, reason }), accept ? 'Anfrage genehmigt.' : 'Anfrage abgelehnt.');
 };
 const cancelRequest = (rid: number) => act(() => del(`/api/documents/${id.value}/requests/${rid}`));
@@ -108,7 +118,7 @@ const editing = ref<number | null>(null);
 const editText = ref('');
 const postComment = () => act(() => post(`/api/documents/${id.value}/comments`, { content: newComment.value })).then(() => (newComment.value = ''));
 const saveComment = (cid: number) => act(() => api('PATCH', `/api/documents/${id.value}/comments/${cid}`, { content: editText.value })).then(() => (editing.value = null));
-const deleteComment = (cid: number) => confirm('Kommentar löschen?') && act(() => del(`/api/documents/${id.value}/comments/${cid}`));
+const deleteComment = async (cid: number) => (await ask('Kommentar löschen?')) && act(() => del(`/api/documents/${id.value}/comments/${cid}`));
 
 // Verknüpfungen
 const relKind = ref<'citizen' | 'vehicle'>('citizen');
@@ -161,16 +171,10 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
 
             <header class="dhead">
                 <div class="meta-top">
-                    <span class="faint">#{{ d.id }}</span>
-                    <span v-if="d.category" class="cat"><span class="sw" :style="{ background: d.category.color }" />{{ d.category.name }}</span>
                     <span class="chip" :class="d.closed ? '' : 'ok'">{{ d.closed ? 'Geschlossen' : 'Offen' }}</span>
                     <span v-if="d.state" class="chip accent">{{ d.state }}</span>
                     <span v-if="d.public" class="chip">Öffentlich</span>
-                </div>
-                <h1>{{ d.title }}</h1>
-                <div class="byline muted">
-                    {{ d.creatorName }}<span v-if="d.creatorJob" class="faint"> · {{ d.creatorJob }}</span> · erstellt {{ dateTime(d.createdAt) }} · geändert {{ ago(d.updatedAt) }} · {{ d.wordCount }} Wörter
-                    <span class="faint"> · deine Stufe: {{ d.levelLabel }}</span>
+                    <span class="faint small">geändert {{ ago(d.updatedAt) }} · {{ d.wordCount }} Wörter · deine Stufe: {{ d.levelLabel }}</span>
                 </div>
                 <div v-if="!d.deletedAt" class="actions">
                     <router-link v-if="d.can.edit" :to="`/documents/${d.id}/edit`" class="btn primary sm">Bearbeiten</router-link>
@@ -180,11 +184,11 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
                     <button class="btn sm" @click="reminderOpen = !reminderOpen">{{ d.reminder ? `Erinnerung ${dateTime(d.reminder.at)}` : 'Erinnerung' }}</button>
                     <button v-if="availableRequests.length" class="btn sm" @click="reqOpen = !reqOpen">Anfrage stellen</button>
                     <button class="btn ghost sm" @click="copyLink"><Icon name="link" :size="13" /> Link</button>
+                    <button class="btn ghost sm" @click="printDoc">Drucken</button>
                     <span class="grow" />
                     <button v-if="d.can.takeOwnership" class="btn ghost sm" @click="takeOwnership">Besitz übernehmen</button>
                     <button v-if="d.can.delete" class="btn ghost sm danger" @click="remove">Löschen</button>
                 </div>
-
                 <div v-if="reminderOpen" class="pop panel">
                     <div class="presets">
                         <button class="btn sm" @click="presetReminder(1)">In 1 Stunde</button>
@@ -230,7 +234,25 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
             <p v-if="myOpen.length && !d.can.access" class="faint small">Deine Anfrage wartet auf Entscheidung.</p>
 
             <div class="layout">
-                <article class="doc md" v-html="html" />
+                <div class="desk">
+                    <DocSheet
+                        :faction-id="d.factionId"
+                        :category="d.category"
+                        :number="d.id"
+                        :date="d.createdAt"
+                        :author="d.creatorName"
+                        :author-is-me="d.isOwner"
+                        :draft="d.draft"
+                        :closed="d.closed"
+                    >
+                        <template #title>
+                            <h1 class="doc-title">{{ d.title }}</h1>
+                            <div v-if="d.state" class="doc-state">Stand: {{ d.state }}</div>
+                        </template>
+                        <div class="paper-body" v-html="html" />
+                        <p v-if="!d.content?.trim()" class="empty">Dieses Dokument hat noch keinen Inhalt.</p>
+                    </DocSheet>
+                </div>
 
                 <aside class="side">
                     <nav class="tabs">
@@ -332,6 +354,7 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
 .page {
     padding: var(--s5) var(--s6) var(--s7);
     max-width: 1320px;
+    container-type: inline-size;
 }
 .back {
     margin-bottom: var(--s4);
@@ -368,7 +391,11 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
 }
 .dhead {
     position: relative;
-    margin-bottom: var(--s4);
+    margin-bottom: var(--s3);
+}
+.empty {
+    font: italic 15px var(--serif);
+    color: var(--ink-3);
 }
 .meta-top {
     display: flex;
@@ -377,31 +404,11 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
     gap: 8px;
     font-size: 13px;
 }
-.cat {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.sw {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-}
-h1 {
-    margin: 10px 0 6px;
-    font-family: var(--display);
-    font-size: 26px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-}
-.byline {
-    font-size: 13px;
-}
 .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: var(--s4);
+    margin-top: var(--s3);
 }
 .actions .on {
     border-color: var(--accent-line);
@@ -457,21 +464,17 @@ h1 {
 }
 .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px;
-    gap: var(--s5);
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: var(--s4);
     align-items: start;
 }
-@media (max-width: 1100px) {
+@container (max-width: 1100px) {
     .layout {
         grid-template-columns: 1fr;
     }
-}
-.doc {
-    min-height: 300px;
-    padding: var(--s6);
-    border-radius: var(--r);
-    background: var(--surface);
-    border: 1px solid var(--line);
+    .side {
+        position: static;
+    }
 }
 .side {
     position: sticky;
@@ -591,6 +594,17 @@ h1 {
 }
 .small {
     font-size: 12.5px;
+}
+@media print {
+    .page > :not(.layout),
+    .side,
+    .dhead,
+    .banner {
+        display: none !important;
+    }
+    .layout {
+        display: block;
+    }
 }
 </style>
 

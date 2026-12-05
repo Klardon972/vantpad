@@ -139,7 +139,13 @@ export function dispatchRoutes(app: FastifyInstance, ctx: AppContext) {
         for (const u of units) for (const m of u.members) inUnit.set(m.identifier, u.name);
         const onDuty = [...ctx.fivem.players.values()]
             .filter((p) => p.job === job && p.onDuty)
-            .map((p) => ({ identifier: p.identifier, name: p.name, unit: inUnit.get(p.identifier) ?? null }));
+            .map((p) => ({
+                identifier: p.identifier,
+                name: p.name,
+                unit: inUnit.get(p.identifier) ?? null,
+                // Position für die Karte (ausgeblendete Spieler ohne Ortung nicht zeigen)
+                position: p.hidden ? null : { x: p.x, y: p.y, heading: p.heading, inVehicle: p.inVehicle },
+            }));
         return {
             faction: factions.find((f) => f.id === fid),
             factions: access.superadmin ? factions : undefined,

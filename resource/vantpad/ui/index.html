@@ -4,6 +4,13 @@
         <meta charset="UTF-8" />
         <title>VantPad</title>
         <style>
+            :root {
+                /* Bildschirmgröße wie bisher (max. 1440×900), Gehäuse kommt außen dazu */
+                --bezel: 22px;
+                --screen-w: min(1440px, calc(86vw - 2 * var(--bezel)), calc((84vh - 2 * var(--bezel)) * 1.6));
+                --screen-h: calc(var(--screen-w) / 1.6);
+                --open-ms: 560ms;
+            }
             html,
             body {
                 margin: 0;
@@ -12,45 +19,261 @@
                 font: 14px 'Segoe UI', system-ui, sans-serif;
                 overflow: hidden;
             }
-            #frame {
+            #stage {
+                position: absolute;
+                inset: 0;
+                perspective: 1600px;
+                perspective-origin: 50% 100%;
+                pointer-events: none;
+            }
+            /* ------------------------------------------------------------ Gehäuse */
+            #tablet {
                 position: absolute;
                 left: 50%;
                 top: 50%;
-                width: min(1440px, 86vw);
-                height: min(900px, 84vh);
-                transform: translate(-50%, -50%) scale(0.98);
-                opacity: 0;
-                pointer-events: none;
-                border-radius: 18px;
-                overflow: hidden;
-                background: #0f1114;
+                width: var(--screen-w);
+                height: var(--screen-h);
+                padding: var(--bezel);
+                border-radius: 34px;
+                background:
+                    linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%),
+                    linear-gradient(180deg, #23262c 0%, #15171b 100%);
                 box-shadow:
-                    0 0 0 1px rgba(255, 255, 255, 0.08),
-                    0 40px 120px -20px rgba(0, 0, 0, 0.7);
+                    inset 0 0 0 1.5px #3a3e46,
+                    inset 0 0 0 3px #0b0c0e,
+                    inset 0 1px 0 4px rgba(255, 255, 255, 0.05),
+                    0 0 0 1px rgba(0, 0, 0, 0.6),
+                    0 50px 120px -20px rgba(0, 0, 0, 0.75),
+                    0 18px 40px -10px rgba(0, 0, 0, 0.5);
+                transform-origin: 50% 100%;
+                transform: translate(-50%, 110vh) rotateX(28deg) scale(0.92);
+                opacity: 0;
                 transition:
-                    opacity 0.16s ease,
-                    transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+                    transform var(--open-ms) cubic-bezier(0.18, 0.9, 0.22, 1),
+                    opacity 220ms ease;
+                will-change: transform;
             }
-            body.open #frame {
+            body.open #tablet {
+                transform: translate(-50%, -50%) rotateX(0deg) scale(1);
                 opacity: 1;
-                transform: translate(-50%, -50%) scale(1);
                 pointer-events: auto;
             }
+            body.closing #tablet {
+                transition:
+                    transform 380ms cubic-bezier(0.55, 0, 0.8, 0.3),
+                    opacity 380ms ease-in;
+            }
+            /* Kamera oben im Rahmen */
+            #cam {
+                position: absolute;
+                top: calc(var(--bezel) / 2 - 4px);
+                left: 50%;
+                width: 8px;
+                height: 8px;
+                margin-left: -4px;
+                border-radius: 50%;
+                background: radial-gradient(circle at 35% 35%, #3b4a66 0, #12151b 55%, #050608 100%);
+                box-shadow: 0 0 0 1.5px #0a0b0d;
+            }
+            /* Seitentasten */
+            #tablet::before,
+            #tablet::after {
+                content: '';
+                position: absolute;
+                top: -3px;
+                height: 4px;
+                border-radius: 3px 3px 0 0;
+                background: #2c3037;
+            }
+            #tablet::before {
+                right: 90px;
+                width: 46px;
+            }
+            #tablet::after {
+                right: 150px;
+                width: 30px;
+            }
+            /* ------------------------------------------------------------ Bildschirm */
+            #screen {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                border-radius: 14px;
+                overflow: hidden;
+                background: #000;
+                box-shadow: 0 0 0 1px #000;
+                display: flex;
+                flex-direction: column;
+            }
+            #status {
+                flex: 0 0 22px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 14px;
+                background: #0a0b0d;
+                color: #d7dbe2;
+                font-size: 11.5px;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+                user-select: none;
+            }
+            #status .l,
+            #status .r {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 120px;
+            }
+            #status .r {
+                justify-content: flex-end;
+            }
+            #status .name {
+                opacity: 0.75;
+                font-weight: 700;
+                letter-spacing: 0.12em;
+                font-size: 10.5px;
+            }
+            #status svg {
+                display: block;
+            }
+            #content {
+                position: relative;
+                flex: 1;
+                background: #0f1114;
+            }
             iframe {
+                position: absolute;
+                inset: 0;
                 width: 100%;
                 height: 100%;
                 border: 0;
                 display: block;
             }
+            #homebar {
+                position: absolute;
+                bottom: 6px;
+                left: 50%;
+                width: 132px;
+                height: 4px;
+                margin-left: -66px;
+                border-radius: 4px;
+                background: rgba(255, 255, 255, 0.45);
+                z-index: 5;
+                pointer-events: none;
+                mix-blend-mode: difference;
+            }
+            /* Glasreflex über dem Bildschirm */
+            #glare {
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                z-index: 6;
+                background: linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 32%);
+            }
+            /* Bildschirm aufwecken: schwarz → hell */
+            #sleep {
+                position: absolute;
+                inset: 0;
+                background: #000;
+                z-index: 7;
+                pointer-events: none;
+                opacity: 1;
+                transition: opacity 260ms ease;
+            }
+            body.awake #sleep {
+                opacity: 0;
+            }
+            /* ------------------------------------------------------------ Startbildschirm */
+            #boot {
+                position: absolute;
+                inset: 0;
+                z-index: 4;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 18px;
+                background: radial-gradient(ellipse at 50% 45%, #1c1630 0%, #0b0a12 60%, #050508 100%);
+                color: #e6e3f2;
+                transition: opacity 420ms ease;
+            }
+            #boot.gone {
+                opacity: 0;
+                pointer-events: none;
+            }
+            #boot img {
+                width: 88px;
+                height: 88px;
+                object-fit: contain;
+                filter: drop-shadow(0 6px 24px rgba(139, 92, 246, 0.45));
+                animation: pop 700ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+            }
+            #boot .word {
+                font-weight: 800;
+                font-size: 22px;
+                letter-spacing: 0.32em;
+                padding-left: 0.32em;
+                animation: rise 700ms 120ms ease both;
+            }
+            #boot .bar {
+                width: 140px;
+                height: 3px;
+                border-radius: 3px;
+                background: rgba(255, 255, 255, 0.1);
+                overflow: hidden;
+                animation: rise 500ms 200ms ease both;
+            }
+            #boot .bar i {
+                display: block;
+                height: 100%;
+                width: 40%;
+                border-radius: 3px;
+                background: #8b5cf6;
+                animation: load 1.1s ease-in-out infinite;
+            }
+            @keyframes pop {
+                from {
+                    transform: scale(0.6);
+                    opacity: 0;
+                }
+                to {
+                    transform: scale(1);
+                    opacity: 1;
+                }
+            }
+            @keyframes rise {
+                from {
+                    transform: translateY(8px);
+                    opacity: 0;
+                }
+                to {
+                    transform: none;
+                    opacity: 1;
+                }
+            }
+            @keyframes load {
+                from {
+                    transform: translateX(-110%);
+                }
+                to {
+                    transform: translateX(260%);
+                }
+            }
+            /* ------------------------------------------------------------ Meldungen */
             #msg {
                 position: absolute;
                 inset: 0;
+                z-index: 3;
                 display: flex;
                 flex-direction: column;
                 gap: 14px;
                 align-items: center;
                 justify-content: center;
+                padding: 0 40px;
+                text-align: center;
                 color: #a3abb7;
+                background: #0f1114;
             }
             #msg button {
                 height: 34px;
@@ -65,40 +288,190 @@
             .hidden {
                 display: none !important;
             }
+            @media (prefers-reduced-motion: reduce) {
+                :root {
+                    --open-ms: 160ms;
+                }
+                #tablet {
+                    transform: translate(-50%, -46%) scale(0.98);
+                }
+                body.closing #tablet {
+                    transition: opacity 140ms ease;
+                }
+                #boot img,
+                #boot .word,
+                #boot .bar,
+                #boot .bar i {
+                    animation: none;
+                }
+            }
         </style>
     </head>
     <body>
-        <div id="frame">
-            <div id="msg"><span id="msgText">Verbinde mit VantPad…</span><button id="retry" class="hidden">Erneut versuchen</button></div>
-            <iframe id="pad" class="hidden" allow="clipboard-write"></iframe>
+        <div id="stage">
+            <div id="tablet">
+                <div id="cam"></div>
+                <div id="screen">
+                    <div id="status">
+                        <div class="l"><span id="clock">--:--</span></div>
+                        <div class="name">VANTPAD</div>
+                        <div class="r">
+                            <svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor" aria-hidden="true">
+                                <path d="M7.5 10.5 5.4 8.3a3 3 0 0 1 4.2 0z" />
+                                <path d="M3.3 6.2a6 6 0 0 1 8.4 0l-1.1 1.1a4.4 4.4 0 0 0-6.2 0z" opacity=".9" />
+                                <path d="M1.2 4.1a9 9 0 0 1 12.6 0l-1.1 1.1a7.4 7.4 0 0 0-10.4 0z" opacity=".75" />
+                            </svg>
+                            <span id="batt">87 %</span>
+                            <svg width="24" height="11" viewBox="0 0 24 11" aria-hidden="true">
+                                <rect x="0.5" y="0.5" width="20" height="10" rx="2.5" fill="none" stroke="currentColor" opacity=".55" />
+                                <rect x="2" y="2" width="15.5" height="7" rx="1.4" fill="currentColor" />
+                                <rect x="21.5" y="3.5" width="2" height="4" rx="1" fill="currentColor" opacity=".55" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div id="content">
+                        <div id="msg"><span id="msgText">Verbinde mit VantPad…</span><button id="retry" class="hidden">Erneut versuchen</button></div>
+                        <iframe id="pad" class="hidden" allow="clipboard-write"></iframe>
+                        <div id="boot" class="gone">
+                            <img id="bootLogo" src="../web/brand/emblem-128.png" alt="" />
+                            <div class="word">VANTPAD</div>
+                            <div class="bar"><i></i></div>
+                        </div>
+                    </div>
+                    <div id="homebar"></div>
+                    <div id="glare"></div>
+                    <div id="sleep"></div>
+                </div>
+            </div>
         </div>
         <script>
             const res = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'vantpad';
             const nui = (name, data) => fetch(`https://${res}/${name}`, { method: 'POST', body: JSON.stringify(data || {}) }).catch(() => {});
-            const pad = document.getElementById('pad');
-            const msg = document.getElementById('msg');
-            const msgText = document.getElementById('msgText');
-            const retry = document.getElementById('retry');
+            const $ = (id) => document.getElementById(id);
+            const pad = $('pad');
+            const msg = $('msg');
+            const msgText = $('msgText');
+            const retry = $('retry');
+            const boot = $('boot');
+            const body = document.body;
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            // Emblem fehlt (z. B. Resource ohne gebaute Oberfläche) → nur Schriftzug
+            $('bootLogo').onerror = function () {
+                this.remove();
+            };
+
+            // Uhr in der Statusleiste
+            const tick = () => {
+                const d = new Date();
+                $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            };
+            tick();
+            setInterval(tick, 15000);
+
+            // Startbildschirm nur beim ersten Öffnen bzw. wenn eine neue Adresse geladen wird
+            let booted = false; // für die aktuelle Adresse schon hochgefahren
+            let bootUntil = 0; // Startbildschirm mindestens bis hier zeigen
+            let pendingLoad = false; // iframe lädt noch
+            let timers = [];
+            const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+            const clearTimers = () => {
+                timers.forEach(clearTimeout);
+                timers = [];
+            };
+
+            function showBoot() {
+                boot.classList.remove('gone');
+                // Animationen neu starten
+                boot.querySelectorAll('img, .word, .bar').forEach((el) => {
+                    el.style.animation = 'none';
+                    void el.offsetWidth;
+                    el.style.animation = '';
+                });
+                bootUntil = Date.now() + (reduced ? 300 : 1300);
+            }
+            function hideBootWhenReady() {
+                if (boot.classList.contains('gone') || pendingLoad) return;
+                const wait = Math.max(0, bootUntil - Date.now());
+                later(() => {
+                    if (!pendingLoad) {
+                        boot.classList.add('gone');
+                        booted = true;
+                    }
+                }, wait);
+            }
+
+            const hasPage = () => !!pad.src && pad.src !== 'about:blank' && !pad.classList.contains('hidden');
+            // Startbildschirm halten, bis die Anmeldung (load) oder ein Fehler kommt – höchstens 8 s
+            function waitForPage() {
+                pendingLoad = true;
+                setTimeout(() => {
+                    if (pendingLoad) {
+                        pendingLoad = false;
+                        hideBootWhenReady();
+                    }
+                }, 8000);
+            }
+
+            function open() {
+                clearTimers();
+                body.classList.remove('closing', 'awake');
+                if (!booted) {
+                    showBoot();
+                    const showingError = !retry.classList.contains('hidden');
+                    if (!hasPage() && !showingError) waitForPage();
+                }
+                // Startposition erzwingen (Reflow), damit die Animation läuft – ohne requestAnimationFrame,
+                // das in verdeckten Seiten nicht feuert
+                void document.getElementById('tablet').offsetWidth;
+                body.classList.add('open');
+                later(() => body.classList.add('awake'), reduced ? 60 : 300);
+                hideBootWhenReady();
+            }
+            function close() {
+                clearTimers();
+                body.classList.add('closing');
+                body.classList.remove('open', 'awake');
+                later(() => body.classList.remove('closing'), 420);
+            }
+
+            pad.addEventListener('load', () => {
+                if (!pad.src || pad.src === 'about:blank') return;
+                pendingLoad = false;
+                hideBootWhenReady();
+            });
 
             window.addEventListener('message', (e) => {
                 const d = e.data || {};
-                if (d.type === 'open') document.body.classList.add('open');
-                else if (d.type === 'close') document.body.classList.remove('open');
+                if (d.type === 'open') open();
+                else if (d.type === 'close') close();
                 else if (d.type === 'load') {
-                    pad.src = d.url;
+                    if (pad.src !== new URL(d.url, location.href).href) {
+                        booted = false;
+                        // Startbildschirm läuft schon (erstes Öffnen) → nicht neu beginnen
+                        if (boot.classList.contains('gone')) showBoot();
+                        pad.src = d.url;
+                        waitForPage();
+                    }
                     pad.classList.remove('hidden');
                     msg.classList.add('hidden');
                 } else if (d.type === 'reset') {
+                    booted = false;
+                    pendingLoad = false;
                     pad.src = 'about:blank';
                     pad.classList.add('hidden');
                     retry.classList.add('hidden');
                     msgText.textContent = 'Verbinde mit VantPad…';
                     msg.classList.remove('hidden');
+                    if (body.classList.contains('open')) showBoot();
                 } else if (d.type === 'error') {
                     msgText.textContent = d.message;
                     retry.classList.remove('hidden');
                     msg.classList.remove('hidden');
                     pad.classList.add('hidden');
+                    // Fehler sofort zeigen statt Startbildschirm
+                    pendingLoad = false;
+                    boot.classList.add('gone');
                 } else if (d.type === 'vantpad:close') {
                     // Nachricht aus der Weboberfläche (Esc)
                     nui('close');

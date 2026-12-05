@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { canManageFaction, parseFaction, requirePerm, requireSuperadmin } from '../core/access.js';
 import { audit } from '../core/audit.js';
-import { authenticate } from '../core/auth.js';
+import { authenticate, clearSuperuserGroupCache, superuserGroups } from '../core/auth.js';
 import { buildSuggestions, decideProposal, importFaction, syncWithFramework } from '../core/factions.js';
 import { MODULES, PERMISSION_IDS, PERMISSIONS } from '../core/permissions.js';
 import { getTemplate, TEMPLATES } from '../core/templates.js';
@@ -22,8 +22,15 @@ export function factionRoutes(app: FastifyInstance, ctx: AppContext) {
                     (SELECT COUNT(*) FROM vp_ranks r WHERE r.faction_id = f.id) AS ranks
              FROM vp_factions f ORDER BY f.label`,
         );
-        const list = rows.map((r) => ({ ...parseFaction(r), members: Number(r.members), ranks: Number(r.ranks) }));
-        return access.superadmin ? list : list.filter((f) => f.id === access.faction?.id);
+        const [rk] = await pool.query<Row[]>('SELECT faction_id, grade, label FROM vp_ranks ORDER BY faction_id, grade');
+        const list = rows.map((r) => ({
+            ...parseFaction(r),
+            members: Number(r.members),
+            ranks: Number(r.ranks),
+            rankList: rk.filter((x) => Number(x.faction_id) === Number(r.id)).map((x) => ({ grade: Number(x.grade), label: String(x.label) })),
+        }));
+        // Superuser (auch während einer Rang-Simulation) sieht alle Fraktionen für den Wechsel
+        return access.superadmin || req.session?.superuser ? list : list.filter((f) => f.id === access.faction?.id);
     });
 
     app.get('/api/factions/:id', async (req) => {
@@ -285,6 +292,37 @@ export function factionRoutes(app: FastifyInstance, ctx: AppContext) {
         const id = await importFaction(ctx.requirePool(), { ...body, modules: (body.modules ?? tpl.modules) as any }, actorOf(session), 'user');
         await syncWithFramework(ctx).catch(() => null);
         return { id };
+    });
+
+    /** Welche Spielgruppen den Superuser-Modus nutzen dürfen (z. B. pl, tl). */
+    app.get('/api/admin/superuser-groups', async (req) => {
+        const { access } = await authenticate(ctx, req);
+        requireSuperadmin(access);
+        const [acc] = await ctx
+            .requirePool()
+            .query<Row[]>('SELECT a.id, a.username, a.license, a.game_groups, a.last_char, a.superadmin FROM vp_accounts a WHERE a.game_groups IS NOT NULL AND JSON_LENGTH(a.game_groups) > 0 ORDER BY a.last_login DESC LIMIT 200');
+        return {
+            groups: await superuserGroups(ctx),
+            accounts: acc.map((a) => ({
+                id: Number(a.id),
+                username: a.username ?? null,
+                identifier: a.last_char ?? null,
+                groups: typeof a.game_groups === 'string' ? JSON.parse(a.game_groups) : a.game_groups,
+                superadmin: !!a.superadmin,
+            })),
+        };
+    });
+
+    app.put('/api/admin/superuser-groups', async (req) => {
+        const { access, session } = await authenticate(ctx, req);
+        requireSuperadmin(access);
+        const { groups } = z.object({ groups: z.array(z.string().trim().toLowerCase().min(1).max(40)).max(30) }).parse(req.body);
+        const list = [...new Set(groups)];
+        const pool = ctx.requirePool();
+        await pool.query("INSERT INTO vp_settings (k, v) VALUES ('superuser_groups', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [JSON.stringify(list)]);
+        clearSuperuserGroupCache();
+        await audit(pool, { actor: actorOf(session), actorType: 'user', action: 'superuser.groups', data: { groups: list } });
+        return { groups: list };
     });
 
     app.post('/api/admin/sync', async (req) => {

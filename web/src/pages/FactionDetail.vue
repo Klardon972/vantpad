@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask, askText } from '../lib/dialog';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -78,7 +79,7 @@ async function applySuggestion() {
 }
 
 async function renameRank(r: any) {
-    const label = prompt('Neue Bezeichnung', r.label);
+    const label = await askText('Neue Bezeichnung für den Rang', { value: r.label, required: true, confirmLabel: 'Umbenennen' });
     if (!label || label === r.label) return;
     await patch(`/api/factions/${id.value}/ranks/${r.id}`, { label }).catch((e) => (error.value = e.message));
     await load();
@@ -95,7 +96,7 @@ async function addRank() {
     }
 }
 async function removeRank(r: any) {
-    if (!confirm(`Rang „${r.label}“ löschen?`)) return;
+    if (!(await ask(`Rang „${r.label}“ löschen?`))) return;
     await del(`/api/factions/${id.value}/ranks/${r.id}`).catch((e) => (error.value = e.message));
     await load();
 }

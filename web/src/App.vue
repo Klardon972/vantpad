@@ -2,12 +2,15 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Brand from './components/Brand.vue';
+import AppDialog from './components/AppDialog.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import Icon from './components/Icon.vue';
 import NotificationBell from './components/NotificationBell.vue';
+import SuperuserSwitch from './components/SuperuserSwitch.vue';
 import RankBadge from './components/RankBadge.vue';
 import { NUI, auth, post } from './lib/api';
 import { visibleNav } from './lib/nav';
+import { dialog } from './lib/dialog';
 import { session } from './lib/session';
 
 const route = useRoute();
@@ -52,7 +55,7 @@ function onKey(e: KeyboardEvent) {
         palette.value = !palette.value;
     }
     // Im Ingame-Tablet schließt Esc das Tablet (sofern keine Palette offen ist)
-    if (e.key === 'Escape' && !palette.value && window.parent !== window) window.parent.postMessage({ type: 'vantpad:close' }, '*');
+    if (e.key === 'Escape' && !palette.value && !dialog.open && window.parent !== window) window.parent.postMessage({ type: 'vantpad:close' }, '*');
 }
 onMounted(() => {
     window.addEventListener('keydown', onKey);
@@ -76,6 +79,7 @@ function isActive(to: string) {
 </script>
 
 <template>
+    <AppDialog />
     <router-view v-if="bare" />
     <div v-else-if="me" class="shell">
         <aside class="rail">
@@ -88,7 +92,7 @@ function isActive(to: string) {
                     <div class="avatar">{{ initials }}</div>
                     <div class="id-who">
                         <div class="id-name">{{ displayName }}</div>
-                        <div class="id-faction">{{ me.faction?.label ?? (me.account.superadmin ? 'Serveradministration' : 'Ohne Fraktion') }}</div>
+                        <div class="id-faction">{{ me.faction?.label ?? (me.account.superuser ? 'Superuser' : 'Ohne Fraktion') }}</div>
                     </div>
                 </div>
                 <div class="id-bottom">
@@ -137,6 +141,7 @@ function isActive(to: string) {
                     <span>Person, Kennzeichen oder Bereich suchen</span>
                     <kbd>Strg K</kbd>
                 </button>
+                <SuperuserSwitch />
                 <NotificationBell class="tb-bell" />
                 <div class="tb-clock">
                     <span class="time">{{ now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) }}</span>

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import GtaMap, { type MapItem } from '../components/GtaMap.vue';
 import { api, get, post } from '../lib/api';
-import { DISPATCH_STATUS } from '../lib/dispatch';
+import { DISPATCH_STATUS, UNIT_STATUS } from '../lib/dispatch';
 import { ago } from '../lib/format';
 
 const router = useRouter();
@@ -26,7 +26,7 @@ onMounted(() => {
 });
 onUnmounted(() => clearInterval(timer));
 
-const layers = reactive({ players: true, dispatches: true, markers: true, hidden: new Set<number>() });
+const layers = reactive({ players: true, dispatches: true, markers: true, units: true, hidden: new Set<number>() });
 const search = ref('');
 const factionById = computed(() => new Map<number, any>((data.value?.factions ?? []).map((f: any) => [f.id, f])));
 
@@ -67,6 +67,28 @@ const items = computed<MapItem[]>(() => {
         }
     return out;
 });
+
+// Hinweis, wenn keine Kollegen auf der Karte sind
+const emptyHint = computed(() => {
+    const d = data.value;
+    if (!d || d.players.length || !d.gameConnected) return '';
+    const w = d.why;
+    if (!w?.total) return 'Gerade ist niemand im Spiel online.';
+    const parts = [];
+    if (w.offDuty) parts.push(`${w.offDuty} außer Dienst`);
+    if (w.hidden) parts.push(`${w.hidden} ohne Ortung (Config.TrackedJobs / TrackingItem)`);
+    if (w.otherFaction) parts.push(`${w.otherFaction} in anderen Jobs`);
+    return `Niemand im Dienst sichtbar: ${parts.join(', ')}. Auf der Karte erscheinen nur Kollegen im Dienst.`;
+});
+
+const unitsByStatus = computed(() => {
+    const list = data.value?.units ?? [];
+    const order = ['busy', 'available', 'on_break', 'unavailable'];
+    return [...list].sort((a: any, b: any) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
+});
+function gotoUnit(u: any) {
+    if (u.position) goto({ x: u.position.x, y: u.position.y });
+}
 
 const sel = ref<string | null>(null);
 const selected = computed(() => {
@@ -155,7 +177,8 @@ function newDispatch(at: { x: number; y: number }) {
             </div>
             <div v-if="error" class="error-box" @click="error = ''">{{ error }}</div>
             <div v-if="notice" class="panel note" @click="notice = ''">{{ notice }}</div>
-            <div v-if="data && !data.gameConnected" class="panel note warn">Spielserver nicht verbunden – keine Live-Positionen.</div>
+            <div v-if="data && !data.gameConnected" class="panel note warn">Spielserver nicht verbunden – keine Live-Positionen. Prüfe vantpad_url und vantpad_token in der server.cfg.</div>
+            <div v-else-if="emptyHint" class="panel note">{{ emptyHint }}</div>
         </div>
 
         <div v-if="data" class="overlay left panel">
@@ -167,7 +190,21 @@ function newDispatch(at: { x: number; y: number }) {
             </label>
             <label class="check-row"><input v-model="layers.dispatches" type="checkbox" class="check" /> Einsätze ({{ data.dispatches.length }})</label>
             <label class="check-row"><input v-model="layers.markers" type="checkbox" class="check" /> Marker ({{ data.markers.length }})</label>
+            <label v-if="data.units" class="check-row"><input v-model="layers.units" type="checkbox" class="check" /> Einheiten ({{ data.units.length }})</label>
             <p class="faint small">Rechtsklick auf die Karte für Marker, Einsatz oder Wegpunkt.</p>
+        </div>
+
+        <div v-if="layers.units && data?.units?.length && !selected?.v" class="overlay right panel units">
+            <strong>Einheiten im Dienst</strong>
+            <button v-for="u in unitsByStatus" :key="u.id" class="unit" :disabled="!u.position" @click="gotoUnit(u)">
+                <span class="ini" :style="{ background: u.color }">{{ u.initials }}</span>
+                <span class="u-main">
+                    <span class="u-name">{{ u.name }}</span>
+                    <span class="faint small">{{ u.members.join(', ') || 'niemand online' }}</span>
+                </span>
+                <span class="chip tiny" :class="UNIT_STATUS[u.status]?.tone">{{ UNIT_STATUS[u.status]?.label }}</span>
+                <span v-if="u.dispatchIds.length" class="faint small">#{{ u.dispatchIds.join(', #') }}</span>
+            </button>
         </div>
 
         <div v-if="selected?.v" class="overlay right panel">
@@ -238,6 +275,50 @@ function newDispatch(at: { x: number; y: number }) {
 </template>
 
 <style scoped>
+.units {
+    max-height: calc(100% - 24px);
+    overflow: auto;
+    gap: 4px;
+}
+.unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.unit:hover:not(:disabled) {
+    background: var(--hover, rgba(255, 255, 255, 0.06));
+}
+.unit:disabled {
+    cursor: default;
+    opacity: 0.75;
+}
+.ini {
+    min-width: 30px;
+    height: 24px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+}
+.u-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+.u-name {
+    font-weight: 600;
+}
 .lm {
     position: relative;
     height: 100vh;
