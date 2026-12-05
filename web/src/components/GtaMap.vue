@@ -61,7 +61,10 @@ function sync() {
         }
         if (!layer) {
             if (it.kind === 'marker' && it.radius) {
-                layer = L.circle([it.y, it.x], { radius: it.radius, color: it.color, weight: 2, fillOpacity: 0.15 });
+                // Bereich mit Namen in der Mitte (z. B. Sperrzone), Beschreibung beim Darüberfahren
+                const circle = L.circle([it.y, it.x], { radius: it.radius, color: it.color, weight: 2, fillOpacity: 0.15 });
+                const name = L.marker([it.y, it.x], { icon: icon(it), interactive: false });
+                layer = L.featureGroup([circle, name]);
             } else {
                 layer = L.marker([it.y, it.x], { icon: icon(it), zIndexOffset: it.kind === 'dispatch' ? 500 : it.kind === 'player' ? 1000 : 0 });
             }

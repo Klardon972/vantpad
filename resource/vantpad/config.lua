@@ -52,5 +52,23 @@ Config.Fallback = true
 -- Nach so vielen fehlgeschlagenen Verbindungsversuchen (alle 10 s) umschalten
 Config.FallbackAfter = 3
 
+-- ------------------------------------------------------------------ Anbindungen an andere Scripts
+-- Emergency Dispatch (LoveRP): Name der Resource. Besetzte Fahrzeuge (Funkrufname, Status, Funkkanal, Einsatz)
+-- erscheinen auf der Livemap und bei den Einheiten. false = aus.
+Config.EmergencyDispatch = 'emergencydispatch'
+-- Notrufe aus /notruf zusätzlich als Notruf in Emergency Dispatch anlegen (nur diese Jobs; leer = alle)
+Config.EmergencyDispatchForward = false
+Config.EmergencyDispatchJobs = { 'ambulance', 'fire' }
+
+-- Sperrzonen-Script (kl_ld-sperrzonen): Zonen auf der Livemap zeigen. false = aus.
+Config.Sperrzonen = true
+
+-- Radar/Geschwindigkeitsmesser: Diese Jobs bekommen die Fahndungsliste nach Kennzeichen.
+-- Abfrage im Client: exports.vantpad:wantedPlate(kennzeichen) -> nil oder { reason, kind = 'vehicle'|'person', name }
+-- Zusätzlich löst die Resource das Client-Ereignis 'vantpad:radarHit' aus, wenn ein anderes Script
+-- TriggerEvent('vantpad:radarCheck', kennzeichen) aufruft und das Kennzeichen gesucht wird.
+Config.RadarJobs = { 'police', 'bundeswehr' }
+Config.RadarRefresh = 30000 -- ms
+
 -- Debug-Ausgaben in der Konsole
 Config.Debug = false

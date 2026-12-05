@@ -18,6 +18,7 @@ server_scripts {
     'server/adapters/qbcore.lua',
     'server/adapters/standalone.lua',
     'server/main.lua',
+    'server/integrations.lua',
     'server/fallback.js',
 }
 

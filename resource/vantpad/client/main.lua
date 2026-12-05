@@ -233,3 +233,38 @@ RegisterNetEvent('vantpad:resolveModels', function(hashes)
     end
     if #out > 0 then TriggerServerEvent('vantpad:modelsResolved', out) end
 end)
+
+-- ------------------------------------------------------------------ Radar / Fahndung nach Kennzeichen
+-- Der Server schickt Spielern in Config.RadarJobs die Fahndungsliste. Andere Scripts fragen sie hier ab:
+--   local hit = exports.vantpad:wantedPlate(GetVehicleNumberPlateText(veh))
+--   if hit then -- hit.reason, hit.kind ('vehicle' | 'person'), hit.name
+local wantedPlates = {}
+local function normPlate(p)
+    return (tostring(p or ''):gsub('%s+', '')):upper()
+end
+RegisterNetEvent('vantpad:wantedPlates', function(list)
+    if type(list) == 'table' then wantedPlates = list end
+end)
+local function wantedPlate(plate)
+    local key = normPlate(plate)
+    if key == '' then return nil end
+    return wantedPlates[key]
+end
+exports('wantedPlate', wantedPlate)
+-- Alternative ohne Export: TriggerEvent('vantpad:radarCheck', kennzeichen) → bei Treffer TriggerEvent('vantpad:radarHit', kennzeichen, info)
+local lastHit = {}
+AddEventHandler('vantpad:radarCheck', function(plate)
+    local hit = wantedPlate(plate)
+    if not hit then return end
+    local key = normPlate(plate)
+    TriggerEvent('vantpad:radarHit', plate, hit)
+    -- Hinweis höchstens einmal pro Minute und Kennzeichen
+    if not lastHit[key] or GetGameTimer() - lastHit[key] > 60000 then
+        lastHit[key] = GetGameTimer()
+        local who = hit.kind == 'person' and ('Halter gesucht' .. (hit.name and (': ' .. hit.name) or '')) or 'Fahrzeug gesucht'
+        BeginTextCommandThefeedPost('STRING')
+        AddTextComponentSubstringPlayerName(('~r~FAHNDUNG~w~ %s~n~%s~n~%s'):format(tostring(plate), who, tostring(hit.reason or '')))
+        EndTextCommandThefeedPostTicker(true, true)
+        PlaySoundFrontend(-1, 'TIMER_STOP', 'HUD_MINI_GAME_SOUNDSET', true)
+    end
+end)

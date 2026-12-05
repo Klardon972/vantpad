@@ -4,6 +4,7 @@ import { tableColumns } from './framework/detect.js';
 import { createEsxAdapter } from './framework/esx.js';
 import { createQbAdapter } from './framework/qbcore.js';
 import { createStandaloneAdapter } from './framework/standalone.js';
+import { withLbPhone } from './framework/phone.js';
 import type { FrameworkAdapter, FrameworkId, FrameworkJob } from './framework/types.js';
 import { Timeclock } from './core/timeclock.js';
 import { DispatchCenter } from './core/dispatch.js';
@@ -109,6 +110,8 @@ export class AppContext {
         if (fw === 'esx') this.adapter = createEsxAdapter(this.pool, cols);
         else if (fw === 'qbcore') this.adapter = createQbAdapter(this.pool, cols, pushedJobs);
         else this.adapter = createStandaloneAdapter(this.pool, pushedJobs);
+        // lb-phone: Telefonnummern aus phone_phones / phone_last_phone, falls vorhanden
+        this.adapter = withLbPhone(this.adapter, this.pool, cols);
     }
 
     requirePool(): Pool {

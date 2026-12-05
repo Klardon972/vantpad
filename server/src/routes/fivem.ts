@@ -4,6 +4,7 @@ import { audit } from '../core/audit.js';
 import { accountForLicense, newToken, rememberGroups, safeEqual, sha256 } from '../core/auth.js';
 import { syncWithFramework } from '../core/factions.js';
 import { learnModels, modelsToResolve } from '../core/vehicles.js';
+import { removeZone, setEmdState, syncZones, wantedPlates } from '../core/integrations.js';
 import { dbInstance, importEntries, type JournalEntry } from '../core/offline.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -122,10 +123,36 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         groups: z.array(z.string().max(40)).max(20).optional(),
     });
 
+    const str = (n: number) => z.union([z.string(), z.number()]).transform((v) => String(v).slice(0, n)).nullish();
+    /** Emergency Dispatch: besetzte Fahrzeuge und Leitstellen (Exports mannedvehicles / mannedcontrol). */
+    const emdSchema = z.object({
+        units: z
+            .array(
+                z.object({
+                    source: z.number().int(),
+                    callsign: z.union([z.string(), z.number()]).transform((v) => String(v).slice(0, 80)),
+                    vehicleType: str(40),
+                    job: str(50),
+                    status: str(40),
+                    radioMode: str(10),
+                    radioChannel: str(40),
+                    dispatch: str(20),
+                    department: str(80),
+                }),
+            )
+            .max(1024)
+            .default([]),
+        control: z
+            .array(z.object({ source: z.number().int(), job: str(50), radioChannel: str(40), status: str(20) }))
+            .max(256)
+            .default([]),
+    });
+
     /** Vollständiger Spielerstand (alle paar Sekunden). Ersetzt den bisherigen Stand. */
     app.post('/api/fivem/players', async (req) => {
         guard(req);
-        const { players } = z.object({ players: z.array(playerSchema).max(2048) }).parse(req.body);
+        const { players, emd } = z.object({ players: z.array(playerSchema).max(2048), emd: emdSchema.nullish() }).parse(req.body);
+        setEmdState(ctx, emd ? { units: emd.units.map((u) => ({ ...u, vehicleType: u.vehicleType ?? null, job: u.job ?? null, status: u.status ?? null, radioMode: u.radioMode ?? null, radioChannel: u.radioChannel ?? null, dispatch: u.dispatch && u.dispatch !== '0' ? u.dispatch : null, department: u.department ?? null })), control: emd.control.map((c) => ({ source: c.source, job: c.job ?? null, radioChannel: c.radioChannel ?? null, status: c.status ?? null })) } : null);
         const now = Date.now();
         const next = new Map<string, (typeof players)[number] & { updatedAt: number }>();
         for (const p of players) next.set(p.identifier, { ...p, updatedAt: now });
@@ -248,6 +275,44 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
             [fid, b.type, b.x, b.y, b.type === 'circle' ? (b.radius ?? 100) : null, b.name, b.description ?? null, b.color, fid == null, Math.round(b.hours * 3600)],
         );
         return { ok: true, id: Number(res.insertId) };
+    });
+
+    /**
+     * Sperrzonen aus dem Sperrzonen-Script. full = vollständige Liste (ersetzt den Stand), sonst nur hinzufügen/ändern.
+     * remove = einzelne Zone entfernen, removeAll = alle entfernen.
+     */
+    app.post('/api/fivem/zones', async (req) => {
+        guard(req);
+        const b = z
+            .object({
+                zones: z
+                    .array(
+                        z.object({
+                            id: z.union([z.string(), z.number()]).transform((v) => String(v).slice(0, 60)),
+                            x: z.number(),
+                            y: z.number(),
+                            radius: z.number().min(1).max(5000),
+                            reason: z.string().max(200).default(''),
+                            job: z.string().max(50).nullish(),
+                        }),
+                    )
+                    .max(200)
+                    .default([]),
+                full: z.boolean().default(false),
+                remove: z.union([z.string(), z.number()]).transform(String).nullish(),
+                removeAll: z.boolean().default(false),
+            })
+            .parse(req.body);
+        if (b.removeAll) await removeZone(ctx, null);
+        if (b.remove != null) await removeZone(ctx, b.remove);
+        if (b.zones.length || b.full) await syncZones(ctx, b.zones, b.full);
+        return { ok: true };
+    });
+
+    /** Fahndungsliste nach Kennzeichen für das Radar im Spiel. */
+    app.get('/api/fivem/wanted-plates', async (req) => {
+        guard(req);
+        return { plates: await wantedPlates(ctx) };
     });
 
     /** Einzelereignisse aus dem Spiel (Jobwechsel, Dienstbeginn/-ende, Verlassen). */

@@ -4,6 +4,8 @@ import { runCalendarReminders } from './core/calendar.js';
 import { runCitizenWorkflows } from './core/citizenfile.js';
 import { runDocumentWorkflows } from './core/documents.js';
 import { syncWithFramework } from './core/factions.js';
+import { lawSyncDue, runLawSync } from './core/lawsync.js';
+import { ensureLaws } from './routes/laws.js';
 import type { Row } from './db/pool.js';
 
 /**
@@ -71,6 +73,18 @@ export function startBackground(ctx: AppContext, label: string) {
     );
     // Leitstelle: Anfragefristen, Eskalation, Einheiten-Abgleich
     every(5_000, () => ctx.dispatch.tick(), 'Leitstelle');
+    // Gesetzbuch mit der Gesetz-Website abgleichen (Intervall in den Einstellungen, Standard alle 6 Stunden)
+    every(
+        10 * 60_000,
+        async () => {
+            if (!(await lawSyncDue(ctx.pool!))) return;
+            await ensureLaws(ctx.pool!);
+            const r = await runLawSync(ctx.pool!);
+            if (!r.ok) console.warn('[VantPad] Gesetz-Abgleich:', r.error);
+            else if (r.added || r.updated || r.removed) console.log(`[VantPad] Gesetz-Abgleich: ${r.added} neu, ${r.updated} geändert, ${r.removed} entfernt.`);
+        },
+        'Gesetz-Abgleich',
+    );
     // Abgelaufene Marker aufräumen
     every(60_000, () => ctx.pool!.query('UPDATE vp_map_markers SET deleted_at = UTC_TIMESTAMP() WHERE deleted_at IS NULL AND expires_at <= UTC_TIMESTAMP()'), 'Marker');
 

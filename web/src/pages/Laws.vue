@@ -171,6 +171,41 @@ async function removeBook() {
     }
 }
 const byCat = (c: string) => books.value.filter((b) => b.category === c);
+
+// ---------------------------------------------------------------- Abgleich mit der Gesetz-Website
+const syncOpen = ref(false);
+const syncForm = reactive<any>({ enabled: true, url: '', intervalHours: 6 });
+const syncLast = ref<any>(null);
+const syncing = ref(false);
+async function openSync() {
+    await act(async () => {
+        const r = await get('/api/laws/sync');
+        Object.assign(syncForm, r.settings);
+        syncLast.value = r.last;
+        syncOpen.value = true;
+    });
+}
+async function saveSync() {
+    await act(() => put('/api/laws/sync', { enabled: syncForm.enabled, url: syncForm.url, intervalHours: Number(syncForm.intervalHours) }), 'Einstellungen gespeichert.');
+}
+async function syncNow() {
+    syncing.value = true;
+    try {
+        await put('/api/laws/sync', { enabled: syncForm.enabled, url: syncForm.url, intervalHours: Number(syncForm.intervalHours) });
+        const r = await post('/api/laws/sync', {});
+        syncLast.value = r;
+        error.value = '';
+        await loadBooks();
+        if (book.value) await openBook(book.value.slug);
+    } catch (e: any) {
+        error.value = e.message;
+        syncLast.value = (await get('/api/laws/sync').catch(() => ({ last: null }))).last;
+    } finally {
+        syncing.value = false;
+    }
+}
+const kindLabel: Record<string, string> = { added: 'neu', updated: 'geändert', removed: 'entfernt' };
+const fmtTime = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
 </script>
 
 <template>
@@ -201,6 +236,7 @@ const byCat = (c: string) => books.value.filter((b) => b.category === c);
                     </RouterLink>
                 </template>
                 <button v-if="can.manage" class="btn sm mt" @click="openBookEdit()">+ Gesetzbuch</button>
+                <button v-if="can.manage" class="btn sm ghost mt" @click="openSync()">Abgleich mit Website</button>
             </aside>
 
             <section class="main">
@@ -326,6 +362,45 @@ const byCat = (c: string) => books.value.filter((b) => b.category === c);
             </form>
         </div>
 
+        <!-- Abgleich mit der Gesetz-Website -->
+        <div v-if="syncOpen" class="modal-bg" @click.self="syncOpen = false">
+            <form class="modal panel narrow" @submit.prevent="saveSync">
+                <h3>Abgleich mit der Gesetz-Website</h3>
+                <p class="faint small">
+                    VantPad lädt das Gesetzesverzeichnis der Website regelmäßig und übernimmt neue, geänderte und entfernte Vorschriften. Der Strafenrechner rechnet sofort mit dem neuen Stand. In VantPad bearbeitete
+                    Vorschriften werden nicht überschrieben.
+                </p>
+                <label class="check-row"><input v-model="syncForm.enabled" type="checkbox" class="check" /> Automatisch abgleichen</label>
+                <label class="field"><span>Adresse des Verzeichnisses (data/laws.js)</span><input v-model="syncForm.url" class="input" required maxlength="500" /></label>
+                <label class="field"><span>Alle … Stunden</span><input v-model.number="syncForm.intervalHours" class="input" type="number" min="1" max="168" required /></label>
+                <div class="box">
+                    <div class="boxh">Letzter Abgleich</div>
+                    <p v-if="!syncLast" class="faint small">Noch nicht abgeglichen.</p>
+                    <template v-else>
+                        <p class="small">
+                            {{ fmtTime(syncLast.at) }} ·
+                            <template v-if="syncLast.ok">{{ syncLast.books }} Gesetze, {{ syncLast.laws }} Vorschriften · {{ syncLast.added }} neu, {{ syncLast.updated }} geändert, {{ syncLast.removed }} entfernt<template v-if="syncLast.addedBooks">, {{ syncLast.addedBooks }} neue Gesetzbücher</template></template>
+                            <span v-else class="danger-text">fehlgeschlagen: {{ syncLast.error }}</span>
+                        </p>
+                        <ul v-if="syncLast.changes?.length" class="small changes">
+                            <li v-for="(c, i) in syncLast.changes.slice(0, 30)" :key="i"><span class="chip tiny">{{ kindLabel[c.kind] }}</span> § {{ c.num }} {{ c.book }} {{ c.title }}</li>
+                        </ul>
+                        <template v-if="syncLast.kept?.length">
+                            <div class="boxh mt">Nicht übernommen (in VantPad geändert)</div>
+                            <ul class="small changes">
+                                <li v-for="(k, i) in syncLast.kept.slice(0, 30)" :key="i">{{ k.num ? `§ ${k.num} ` : '' }}{{ k.book }} {{ k.title }} <span class="faint">· {{ k.reason }}</span></li>
+                            </ul>
+                        </template>
+                    </template>
+                </div>
+                <div class="row">
+                    <button class="btn primary" type="button" :disabled="syncing" @click="syncNow()">{{ syncing ? 'Gleicht ab …' : 'Jetzt abgleichen' }}</button>
+                    <button class="btn" type="submit">Speichern</button>
+                    <button class="btn ghost" type="button" @click="syncOpen = false">Schließen</button>
+                </div>
+            </form>
+        </div>
+
         <!-- Gesetzbuch bearbeiten -->
         <div v-if="bookOpen" class="modal-bg" @click.self="bookOpen = false">
             <form class="modal panel narrow" @submit.prevent="saveBook">
@@ -355,6 +430,17 @@ const byCat = (c: string) => books.value.filter((b) => b.category === c);
 </template>
 
 <style scoped>
+.changes {
+    margin: 6px 0 0;
+    padding-left: 16px;
+    max-height: 180px;
+    overflow: auto;
+    display: grid;
+    gap: 3px;
+}
+.danger-text {
+    color: var(--bad);
+}
 .notice {
     padding: 8px 12px;
     border-radius: 8px;

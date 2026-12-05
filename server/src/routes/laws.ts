@@ -9,6 +9,7 @@ import { authenticate } from '../core/auth.js';
 import { logCitizenActivity } from '../core/citizenfile.js';
 import { LEVEL, logActivity, saveEntries, type AccessEntry } from '../core/documents.js';
 import { lineValues, parsePenalty, totals, type CalcLine, type PenaltyVariant } from '../core/laws.js';
+import { getLawSyncSettings, lastLawSync, runLawSync, setLawSyncSettings } from '../core/lawsync.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Pool, Row } from '../db/pool.js';
 
@@ -536,5 +537,37 @@ export function lawRoutes(app: FastifyInstance, ctx: AppContext) {
             }
         }
         return { calculations: rows.length, jail, fine, top: [...top.values()].sort((a, b) => b.n - a.n).slice(0, 10) };
+    });
+
+    // ---------------------------------------------------------------- Abgleich mit der Gesetz-Website
+
+    app.get('/api/laws/sync', async (req) => {
+        const { access, pool } = await auth(req);
+        if (!canManage(access)) throw new HttpError(403, 'Dafür fehlt dir die Berechtigung.');
+        return { settings: await getLawSyncSettings(pool), last: await lastLawSync(pool) };
+    });
+
+    app.put('/api/laws/sync', async (req) => {
+        const { access, pool, key } = await auth(req);
+        if (!canManage(access)) throw new HttpError(403, 'Dafür fehlt dir die Berechtigung.');
+        const b = z
+            .object({
+                enabled: z.boolean(),
+                url: z.string().trim().url('Bitte eine gültige Adresse angeben.').max(500).regex(/^https?:\/\//i, 'Adresse muss mit http:// oder https:// beginnen.'),
+                intervalHours: z.number().min(1).max(168),
+            })
+            .parse(req.body);
+        await setLawSyncSettings(pool, b);
+        await audit(pool, { actor: key, actorType: 'user', action: 'laws.sync_settings', data: b });
+        return { ok: true };
+    });
+
+    /** Jetzt abgleichen. */
+    app.post('/api/laws/sync', async (req) => {
+        const { access, pool, key, name } = await auth(req);
+        if (!canManage(access)) throw new HttpError(403, 'Dafür fehlt dir die Berechtigung.');
+        const r = await runLawSync(pool, { key, name });
+        if (!r.ok) throw new HttpError(502, r.error ?? 'Abgleich fehlgeschlagen.');
+        return r;
     });
 }

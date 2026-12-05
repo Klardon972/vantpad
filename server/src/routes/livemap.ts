@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { actorKey, actorName, requirePerm, type Access } from '../core/access.js';
 import { authenticate } from '../core/auth.js';
 import { OPEN } from '../core/dispatch.js';
+import { FMS, emdUnitByIdentifier, getEmdState } from '../core/integrations.js';
 import { nearestPostal } from '../core/postals.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -45,6 +46,8 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
         const [um] = await pool.query<Row[]>('SELECT m.identifier, u.id, u.name, u.initials, u.color, u.status FROM vp_unit_members m JOIN vp_units u ON u.id = m.unit_id');
         const unitOf = new Map(um.map((r) => [String(r.identifier), { id: Number(r.id), name: String(r.name), initials: String(r.initials), color: String(r.color), status: String(r.status) }]));
 
+        // Emergency Dispatch: Funkrufname, Status und Funkkanal des besetzten Fahrzeugs
+        const emd = emdUnitByIdentifier(ctx);
         const players = [];
         // Warum fehlen Spieler? Für einen klaren Hinweis statt einer leeren Karte
         const why = { total: ctx.fivem.players.size, offDuty: 0, hidden: 0, otherFaction: 0 };
@@ -74,6 +77,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
                 unit: unitOf.get(p.identifier) ?? null,
                 me: p.identifier === key,
                 postal: nearestPostal(p.x, p.y)?.code ?? null,
+                emd: emd.has(p.identifier) ? emdView(emd.get(p.identifier)!) : null,
             });
         }
 
@@ -131,10 +135,32 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
             }
         }
 
+        // Emergency-Dispatch-Fahrzeuge der sichtbaren Fraktionen (Funkrufname, Status, Einsatz, Besatzung)
+        let emdUnits: unknown[] | null = null;
+        const st = getEmdState(ctx);
+        if (st && (access.superadmin || access.perms.has('dispatch.view'))) {
+            const jobs = new Set(factions.map((f) => f.job));
+            const groups = new Map<string, { callsign: string; job: string | null; status: string | null; statusText: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null; crew: string[]; position: { x: number; y: number } | null }>();
+            const bySource = new Map([...ctx.fivem.players.values()].map((p) => [p.source, p]));
+            for (const u of st.units) {
+                const p = bySource.get(u.source);
+                const job = u.job ?? p?.job ?? null;
+                if (!access.superadmin && (!job || !jobs.has(job))) continue;
+                const g = groups.get(u.callsign) ?? { ...emdView(u), job, crew: [], position: null };
+                if (p) {
+                    g.crew.push(p.name);
+                    if (!g.position && !p.hidden) g.position = { x: p.x, y: p.y };
+                }
+                groups.set(u.callsign, g);
+            }
+            emdUnits = [...groups.values()].sort((a, b) => a.callsign.localeCompare(b.callsign, 'de'));
+        }
+
         return {
             factions,
             players,
             units,
+            emdUnits,
             why,
             dispatches,
             markers,
@@ -143,6 +169,18 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
             can: { markers: access.superadmin || access.perms.has('livemap.markers'), dispatch: access.superadmin || access.perms.has('dispatch.create') },
         };
     });
+
+    function emdView(u: { callsign: string; status: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null }) {
+        return {
+            callsign: u.callsign,
+            status: u.status,
+            statusText: u.status != null ? (FMS[u.status] ?? null) : null,
+            vehicleType: u.vehicleType,
+            radioChannel: u.radioChannel,
+            dispatch: u.dispatch,
+            department: u.department,
+        };
+    }
 
     function canDeleteMarker(access: Access, key: string, r: Row) {
         if (access.superadmin) return true;

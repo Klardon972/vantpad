@@ -60,8 +60,8 @@ const items = computed<MapItem[]>(() => {
                 y: p.y,
                 heading: p.heading,
                 color: p.unit?.color ?? factionById.value.get(p.factionId)?.color ?? '#3b82f6',
-                label: p.unit ? `${p.unit.initials} ${p.name.split(' ')[0]}` : p.name,
-                title: `${p.name}${p.unit ? ` · ${p.unit.name}` : ''}${p.inVehicle ? ' · im Fahrzeug' : ''}${p.postal ? ` · PLZ ${p.postal}` : ''}`,
+                label: p.emd ? `${p.emd.callsign}${p.emd.status ? ` · S${p.emd.status}` : ''}` : p.unit ? `${p.unit.initials} ${p.name.split(' ')[0]}` : p.name,
+                title: `${p.name}${p.emd ? ` · ${p.emd.callsign}${p.emd.statusText ? ` (Status ${p.emd.status}: ${p.emd.statusText})` : ''}` : ''}${p.unit ? ` · ${p.unit.name}` : ''}${p.inVehicle ? ' · im Fahrzeug' : ''}${p.postal ? ` · PLZ ${p.postal}` : ''}`,
                 selected: sel.value === `p${p.identifier}` || p.me,
             });
         }
@@ -86,6 +86,9 @@ const unitsByStatus = computed(() => {
     const order = ['busy', 'available', 'on_break', 'unavailable'];
     return [...list].sort((a: any, b: any) => order.indexOf(a.status) - order.indexOf(b.status) || a.name.localeCompare(b.name));
 });
+// Emergency Dispatch: besetzte Fahrzeuge (Status 3/4/7/8 = im Einsatz, 1/2 = frei, 5/0 = Sprechwunsch/Notruf)
+const emdTone = (s: string | null) => (s === '0' || s === '5' ? 'bad' : s === '1' || s === '2' ? 'ok' : s === '6' ? '' : 'warn');
+const unitCount = computed(() => (data.value?.units?.length ?? 0) + (data.value?.emdUnits?.length ?? 0));
 function gotoUnit(u: any) {
     if (u.position) goto({ x: u.position.x, y: u.position.y });
 }
@@ -189,8 +192,8 @@ function newDispatch(at: { x: number; y: number }) {
             </div>
             <div v-if="data && narrow" class="narrow-btns">
                 <button class="btn sm" :class="{ primary: showLayers }" @click="(showLayers = !showLayers), (showUnits = false)">Ebenen</button>
-                <button v-if="layers.units && data.units?.length" class="btn sm" :class="{ primary: showUnits }" @click="(showUnits = !showUnits), (showLayers = false)">
-                    Einheiten ({{ data.units.length }})
+                <button v-if="layers.units && unitCount" class="btn sm" :class="{ primary: showUnits }" @click="(showUnits = !showUnits), (showLayers = false)">
+                    Einheiten ({{ unitCount }})
                 </button>
             </div>
             <div v-if="error" class="error-box" @click="error = ''">{{ error }}</div>
@@ -208,12 +211,12 @@ function newDispatch(at: { x: number; y: number }) {
             </label>
             <label class="check-row"><input v-model="layers.dispatches" type="checkbox" class="check" /> Einsätze ({{ data.dispatches.length }})</label>
             <label class="check-row"><input v-model="layers.markers" type="checkbox" class="check" /> Marker ({{ data.markers.length }})</label>
-            <label v-if="data.units" class="check-row"><input v-model="layers.units" type="checkbox" class="check" /> Einheiten ({{ data.units.length }})</label>
+            <label v-if="data.units" class="check-row"><input v-model="layers.units" type="checkbox" class="check" /> Einheiten ({{ unitCount }})</label>
             <p class="faint small">Rechtsklick auf die Karte für Marker, Einsatz oder Wegpunkt.</p>
         </div>
 
-        <div v-if="layers.units && data?.units?.length && !selected?.v && (!narrow || showUnits)" class="overlay right panel units" :style="narrow ? { top: `${panelTop}px`, maxHeight: `calc(100% - ${panelTop + 12}px)` } : undefined">
-            <strong>Einheiten im Dienst</strong>
+        <div v-if="layers.units && unitCount && !selected?.v && (!narrow || showUnits)" class="overlay right panel units" :style="narrow ? { top: `${panelTop}px`, maxHeight: `calc(100% - ${panelTop + 12}px)` } : undefined">
+            <strong v-if="data.units.length">Einheiten im Dienst</strong>
             <button v-for="u in unitsByStatus" :key="u.id" class="unit" :disabled="!u.position" @click="gotoUnit(u)">
                 <span class="ini" :style="{ background: u.color }">{{ u.initials }}</span>
                 <span class="u-main">
@@ -223,6 +226,18 @@ function newDispatch(at: { x: number; y: number }) {
                 <span class="chip tiny" :class="UNIT_STATUS[u.status]?.tone">{{ UNIT_STATUS[u.status]?.label }}</span>
                 <span v-if="u.dispatchIds.length" class="faint small">#{{ u.dispatchIds.join(', #') }}</span>
             </button>
+            <template v-if="data.emdUnits?.length">
+                <strong class="emd-h">Emergency Dispatch</strong>
+                <button v-for="u in data.emdUnits" :key="u.callsign" class="unit" :disabled="!u.position" @click="gotoUnit(u)">
+                    <span class="ini emd" :title="u.statusText ?? ''">{{ u.status ?? '–' }}</span>
+                    <span class="u-main">
+                        <span class="u-name">{{ u.callsign }}</span>
+                        <span class="faint small">{{ [u.vehicleType, u.crew.join(', '), u.radioChannel ? `Kanal ${u.radioChannel}` : ''].filter(Boolean).join(' · ') }}</span>
+                    </span>
+                    <span v-if="u.statusText" class="chip tiny" :class="emdTone(u.status)">{{ u.statusText }}</span>
+                    <span v-if="u.dispatch" class="faint small">E {{ u.dispatch }}</span>
+                </button>
+            </template>
         </div>
 
         <div v-if="selected?.v" class="overlay right panel">
@@ -231,6 +246,12 @@ function newDispatch(at: { x: number; y: number }) {
                 <strong>{{ selected.v.name }}</strong>
                 <div class="muted small">{{ factionById.get(selected.v.factionId)?.label }}</div>
                 <div v-if="selected.v.unit" class="small">Einheit: {{ selected.v.unit.name }}</div>
+                <div v-if="selected.v.emd" class="small">
+                    {{ selected.v.emd.callsign }}<template v-if="selected.v.emd.vehicleType"> ({{ selected.v.emd.vehicleType }})</template>
+                    <template v-if="selected.v.emd.status"> · Status {{ selected.v.emd.status }}{{ selected.v.emd.statusText ? `: ${selected.v.emd.statusText}` : '' }}</template>
+                    <template v-if="selected.v.emd.radioChannel"> · Funk {{ selected.v.emd.radioChannel }}</template>
+                    <template v-if="selected.v.emd.dispatch"> · Einsatz {{ selected.v.emd.dispatch }}</template>
+                </div>
                 <div class="small">{{ selected.v.inVehicle ? 'Im Fahrzeug' : 'Zu Fuß' }}<template v-if="selected.v.postal"> · PLZ {{ selected.v.postal }}</template></div>
                 <button v-if="data.inGame" class="btn sm" @click="waypoint(selected.v.x, selected.v.y, selected.v.name)">Wegpunkt setzen</button>
             </template>
@@ -293,6 +314,13 @@ function newDispatch(at: { x: number; y: number }) {
 </template>
 
 <style scoped>
+.emd-h {
+    margin-top: 8px;
+}
+.ini.emd {
+    background: var(--surface-3);
+    color: var(--text);
+}
 .units {
     max-height: calc(100% - 24px);
     overflow: auto;

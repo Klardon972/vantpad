@@ -1203,6 +1203,18 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 17,
+        name: 'anbindungen',
+        up: [
+            // Automatischer Abgleich mit der Gesetz-Website: Herkunft jeder Vorschrift und zuletzt übernommener Stand
+            `ALTER TABLE vp_laws ADD COLUMN IF NOT EXISTS source_key VARCHAR(80) NULL, ADD COLUMN IF NOT EXISTS source_hash CHAR(64) NULL, ADD KEY IF NOT EXISTS idx_source (source_key)`,
+            `ALTER TABLE vp_law_books ADD COLUMN IF NOT EXISTS source_hash CHAR(64) NULL`,
+            // Marker aus anderen Scripts (z. B. Sperrzonen) über ihre eigene Kennung aktualisieren und entfernen
+            `ALTER TABLE vp_map_markers ADD COLUMN IF NOT EXISTS ext_key VARCHAR(80) NULL, ADD KEY IF NOT EXISTS idx_ext (ext_key)`,
+            `INSERT IGNORE INTO vp_settings (k, v) VALUES ('law_sync', JSON_OBJECT('enabled', TRUE, 'url', 'https://bundesgericht-vantage.pages.dev/data/laws.js', 'intervalHours', 6))`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

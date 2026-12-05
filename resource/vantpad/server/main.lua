@@ -241,6 +241,7 @@ CreateThread(function()
     -- Framework-Resources kurz Zeit zum Starten geben
     Wait(1500)
     adapter = pickAdapter()
+    VP.adapter = adapter
     adapter.init()
     adapter.listen(emit)
     VP.log('Framework: ' .. adapter.id)
@@ -250,7 +251,7 @@ CreateThread(function()
     while true do
         Wait(Config.SyncInterval)
         if ready then
-            VP.request('POST', '/api/fivem/players', { players = collectPlayers() }, function(status, body)
+            VP.request('POST', '/api/fivem/players', { players = collectPlayers(), emd = VP.emdSnapshot() }, function(status, body)
                 if VP.mode == 'remote' and (status == 0 or status >= 500) then
                     ready = false
                     last = 0 -- sofort neu pruefen
@@ -400,6 +401,8 @@ if Config.EmergencyCommand then
             return
         end
         local ped = GetPlayerPed(src)
+        -- Für Jobs mit Emergency-Dispatch-Leitstelle zusätzlich dort als Notruf (Config.EmergencyDispatchForward)
+        VP.emdEmergency(job, text:sub(1, 200), GetEntityCoords(ped))
         createDispatch({ jobs = { job }, message = text:sub(1, 200), coords = GetEntityCoords(ped), source = src }, function(ok)
             TriggerClientEvent('vantpad:notify', src, 'Notruf', ok and 'Dein Notruf wurde übermittelt.' or 'Notruf konnte nicht übermittelt werden.')
         end)
