@@ -10,6 +10,7 @@ import { ago, dateTime } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { session } from '../lib/session';
 import { ACTIVITY, CONDUCT, activityText, date, hours } from '../lib/staff';
+import PhoneLink from '../components/PhoneLink.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -187,7 +188,7 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
                 <section class="panel card">
                     <h3>Angaben</h3>
                     <dl>
-                        <dt>Telefon</dt><dd>{{ p.phone ?? '–' }}</dd>
+                        <dt>Telefon</dt><dd><PhoneLink :number="p.phone" /></dd>
                         <dt>Geburtsdatum</dt><dd>{{ p.dateofbirth ?? '–' }}</dd>
                         <dt>Dabei seit</dt><dd>{{ p.joinedAt ? dateTime(p.joinedAt) : '–' }}</dd>
                         <dt>Namenszusatz</dt>

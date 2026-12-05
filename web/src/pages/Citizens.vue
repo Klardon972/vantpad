@@ -5,6 +5,7 @@ import Icon from '../components/Icon.vue';
 import PageHeader from '../components/PageHeader.vue';
 import { get } from '../lib/api';
 import { session } from '../lib/session';
+import PhoneLink from '../components/PhoneLink.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -74,7 +75,7 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
                     </td>
                     <td class="muted">{{ c.dateofbirth ?? '–' }}</td>
                     <td class="muted">{{ sexLabel(c.sex) }}</td>
-                    <td class="muted">{{ c.phone ?? '–' }}</td>
+                    <td class="muted"><PhoneLink :number="c.phone" /></td>
                     <td class="muted">{{ c.job }}</td>
                     <td :class="c.trafficPoints >= 8 ? 'bad-t' : c.trafficPoints >= 5 ? 'warn-t' : 'muted'">{{ c.trafficPoints ?? 0 }}</td>
                 </tr>

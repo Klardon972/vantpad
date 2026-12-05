@@ -158,6 +158,35 @@ RegisterNUICallback('close', function(_, cb)
     cb({})
 end)
 
+-- Telefonnummer im Tablet angeklickt: Tablet schließen, Handy öffnen und anrufen (lb-phone, Client-Export CreateCall)
+RegisterNUICallback('call', function(data, cb)
+    cb({})
+    local number = type(data) == 'table' and tostring(data.number or ''):gsub('[^%d%+%-%s]', ''):sub(1, 20) or ''
+    if number == '' then return end
+    local res = Config.Phone
+    if not res or GetResourceState(res) ~= 'started' then
+        BeginTextCommandThefeedPost('STRING')
+        AddTextComponentSubstringPlayerName(('Kein Handy-Script gefunden. Nummer: %s'):format(number))
+        EndTextCommandThefeedPostTicker(false, true)
+        return
+    end
+    setOpen(false)
+    CreateThread(function()
+        Wait(250) -- Tablet-Fokus freigeben, bevor das Handy ihn übernimmt
+        local ok, err = pcall(function()
+            exports[res]:ToggleOpen(true)
+            Wait(300)
+            exports[res]:CreateCall({ number = number })
+        end)
+        if not ok then
+            BeginTextCommandThefeedPost('STRING')
+            AddTextComponentSubstringPlayerName('Anruf nicht möglich (Handy fehlt oder gesperrt).')
+            EndTextCommandThefeedPostTicker(false, true)
+            if Config.Debug then print('[VantPad] Anruf fehlgeschlagen: ' .. tostring(err)) end
+        end
+    end)
+end)
+
 RegisterNUICallback('relogin', function(_, cb)
     loaded = false
     TriggerServerEvent('vantpad:requestLogin')

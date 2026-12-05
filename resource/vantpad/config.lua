@@ -53,6 +53,9 @@ Config.Fallback = true
 Config.FallbackAfter = 3
 
 -- ------------------------------------------------------------------ Anbindungen an andere Scripts
+-- Handy (lb-phone): Klick auf eine Telefonnummer im Tablet öffnet das Handy und ruft an. false = aus.
+Config.Phone = 'lb-phone'
+
 -- Emergency Dispatch (LoveRP): Name der Resource. Besetzte Fahrzeuge (Funkrufname, Status, Funkkanal, Einsatz)
 -- erscheinen auf der Livemap und bei den Einheiten. false = aus.
 Config.EmergencyDispatch = 'emergencydispatch'

@@ -591,6 +591,9 @@
                     boot.classList.add('gone');
                 } else if (d.type === 'rotate' || d.type === 'vantpad:rotate') {
                     rotate();
+                } else if (d.type === 'vantpad:call' && d.number) {
+                    // Telefonnummer angeklickt: Client schließt das Tablet und ruft über das Handy an
+                    nui('call', { number: String(d.number).slice(0, 20) });
                 } else if (d.type === 'vantpad:close') {
                     // Nachricht aus der Weboberfläche (Esc)
                     nui('close');

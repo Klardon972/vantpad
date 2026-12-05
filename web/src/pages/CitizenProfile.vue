@@ -8,6 +8,7 @@ import { CITIZEN_KEY } from '../lib/citizen';
 import { ago, dateTime } from '../lib/format';
 import { money } from '../lib/laws';
 import { can as canPerm, session } from '../lib/session';
+import PhoneLink from '../components/PhoneLink.vue';
 
 const route = useRoute();
 const data = ref<any>(null);
@@ -94,9 +95,7 @@ const tabs = computed(() =>
                         <div>
                             <dt>Telefon</dt>
                             <dd>
-                                <span v-if="c.phone" class="copyable" title="Nummer kopieren" @click="copy(c.phone, 'phone')">{{ c.phone }}</span>
-                                <template v-else>–</template>
-                                <span v-if="copied === 'phone'" class="faint"> kopiert</span>
+                                <PhoneLink :number="c.phone" />
                             </dd>
                         </div>
                         <div>

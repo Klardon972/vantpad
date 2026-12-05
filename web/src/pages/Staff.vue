@@ -11,6 +11,7 @@ import { ago, dateTime } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { session } from '../lib/session';
 import { ACTIVITY, CONDUCT, activityText, date, iso } from '../lib/staff';
+import PhoneLink from '../components/PhoneLink.vue';
 
 type Tab = 'overview' | 'colleagues' | 'activity' | 'conduct' | 'labels' | 'stats';
 const route = useRoute();
@@ -364,7 +365,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                             <span v-if="m.absent" class="chip warn" :title="m.absenceReason">abwesend bis {{ date(m.absenceTo) }}</span>
                             <span v-else class="st"><span class="dot" :class="m.onDuty ? 'ok' : m.online ? 'warn' : ''" />{{ m.onDuty ? 'Im Dienst' : m.online ? 'Online' : 'Offline' }}</span>
                         </td>
-                        <td class="muted">{{ m.phone ?? '–' }}</td>
+                        <td class="muted"><PhoneLink :number="m.phone" /></td>
                         <td class="muted">{{ m.dateofbirth ?? '–' }}</td>
                         <td class="muted">{{ ago(m.joinedAt) }}</td>
                     </tr>

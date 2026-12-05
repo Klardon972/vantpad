@@ -8,6 +8,7 @@ import { del, get, post, put } from '../lib/api';
 import { ago, dateTime } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { session } from '../lib/session';
+import PhoneLink from '../components/PhoneLink.vue';
 
 const route = useRoute();
 const plate = computed(() => String(route.params.plate));
@@ -72,7 +73,7 @@ const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieb
                         <span v-else>–</span>
                         <span v-if="d.ownerWanted" class="chip bad tiny">Halter zur Fahndung ausgeschrieben</span>
                     </div>
-                    <div v-if="d.owner?.phone" class="vm"><span class="l">Telefon Halter</span><span>{{ d.owner.phone }}</span></div>
+                    <div v-if="d.owner?.phone" class="vm"><span class="l">Telefon Halter</span><PhoneLink :number="d.owner.phone" /></div>
                 </div>
                 <div class="vact">
                     <router-link v-if="perms.has('documents.create')" :to="{ path: '/documents', query: { new: '1', vehicle: d.vehicle.plate } }" class="btn primary sm">Neues Dokument</router-link>

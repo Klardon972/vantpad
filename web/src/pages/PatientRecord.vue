@@ -6,6 +6,7 @@ import { ask } from '../lib/dialog';
 import { dateTime } from '../lib/format';
 import { BLOOD, SEVERITY, TRANSPORT, localInput } from '../lib/patients';
 import { can, session } from '../lib/session';
+import PhoneLink from '../components/PhoneLink.vue';
 
 const route = useRoute();
 const id = computed(() => String(route.params.identifier));
@@ -140,7 +141,8 @@ const open = ref<number | null>(null);
                     </div>
                     <div class="fact">
                         <span class="label">Notfallkontakt</span>
-                        <p>{{ data.info.emergencyContact || data.citizen.phone || '–' }}</p>
+                        <p v-if="data.info.emergencyContact">{{ data.info.emergencyContact }}</p>
+                        <p v-else><PhoneLink :number="data.citizen.phone" /></p>
                     </div>
                     <div class="fact-foot">
                         <span v-if="data.info.updatedBy" class="faint small">Zuletzt geändert von {{ data.info.updatedBy }}, {{ dateTime(data.info.updatedAt) }}</span>
