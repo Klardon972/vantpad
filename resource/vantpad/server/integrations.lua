@@ -82,7 +82,13 @@ local function sendZones(extra)
     local body = extra or {}
     body.zones = list
     body.full = true
-    VP.request('POST', '/api/fivem/zones', body, function() end)
+    VP.request('POST', '/api/fivem/zones', body, function(status, res)
+        if status == 200 then
+            VP.log(('Sperrzonen an VantPad gemeldet: %d aktiv'):format(#list))
+        else
+            VP.log(('^1Sperrzonen konnten nicht gemeldet werden (Status %s): %s^7'):format(tostring(status), res and res.error or 'keine Antwort'))
+        end
+    end)
 end
 
 local function jobOf(src)
@@ -92,6 +98,7 @@ end
 
 RegisterNetEvent('sperrzone:create', function(coords, radius, reason)
     if not zonesEnabled() then return end
+    VP.debug('Sperrzone erstellt:', json.encode(coords), tostring(radius), tostring(reason))
     local src = source
     zoneCounter = zoneCounter + 1
     if type(coords) ~= 'vector3' and type(coords) ~= 'table' then return end
