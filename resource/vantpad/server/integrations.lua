@@ -96,8 +96,34 @@ local function jobOf(src)
     return p and p.job or nil
 end
 
+-- Direkte Meldung durch das Sperrzonen-Script (zuverlässig, auch wenn ein Anticheat die Ereignisnamen tarnt):
+--   exports.vantpad:sperrzonen({ { id = 1, x = .., y = .., radius = 150, reason = 'Grund', source = src }, ... })
+-- Sobald das Script so meldet, wird das Mithören der Ereignisse abgeschaltet (sonst doppelt).
+local direct = false
+exports('sperrzonen', function(list)
+    if not zonesEnabled() or type(list) ~= 'table' then return false end
+    if not direct then VP.log('Sperrzonen-Script meldet direkt an VantPad.') end
+    direct = true
+    zones = {}
+    for _, z in ipairs(list) do
+        local x, y = tonumber(z.x or (z.coords and z.coords.x)), tonumber(z.y or (z.coords and z.coords.y))
+        if x and y and z.id ~= nil then
+            zones[tostring(z.id)] = {
+                id = tostring(z.id),
+                x = x + 0.0,
+                y = y + 0.0,
+                radius = math.max(1, math.min(5000, tonumber(z.radius) or 50)) + 0.0,
+                reason = tostring(z.reason or ''):sub(1, 200),
+                job = tonumber(z.source) and tonumber(z.source) > 0 and jobOf(tonumber(z.source)) or z.job,
+            }
+        end
+    end
+    sendZones()
+    return true
+end)
+
 RegisterNetEvent('sperrzone:create', function(coords, radius, reason)
-    if not zonesEnabled() then return end
+    if not zonesEnabled() or direct then return end
     VP.debug('Sperrzone erstellt:', json.encode(coords), tostring(radius), tostring(reason))
     local src = source
     zoneCounter = zoneCounter + 1
@@ -116,7 +142,7 @@ RegisterNetEvent('sperrzone:create', function(coords, radius, reason)
 end)
 
 RegisterNetEvent('sperrzone:removeNearest', function()
-    if not zonesEnabled() then return end
+    if not zonesEnabled() or direct then return end
     local ped = GetPlayerPed(source)
     if ped == 0 then return end
     local c = GetEntityCoords(ped)
@@ -132,7 +158,7 @@ RegisterNetEvent('sperrzone:removeNearest', function()
 end)
 
 RegisterNetEvent('sperrzone:removeById', function(id)
-    if not zonesEnabled() then return end
+    if not zonesEnabled() or direct then return end
     id = tonumber(id)
     if id and zones[id] then
         zones[id] = nil
@@ -141,7 +167,7 @@ RegisterNetEvent('sperrzone:removeById', function(id)
 end)
 
 RegisterNetEvent('sperrzone:removeAll', function()
-    if not zonesEnabled() then return end
+    if not zonesEnabled() or direct then return end
     zones = {}
     sendZones()
 end)
