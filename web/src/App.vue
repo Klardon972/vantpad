@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Brand from './components/Brand.vue';
 import AppDialog from './components/AppDialog.vue';
@@ -17,6 +17,11 @@ const route = useRoute();
 const router = useRouter();
 const bare = computed(() => !!route.meta.bare);
 const palette = ref(false);
+// Schmale Darstellung (Tablet hochkant): Seitenleiste als ausklappbares Menü
+const navOpen = ref(false);
+watch(() => route.fullPath, () => (navOpen.value = false));
+const inTablet = window.parent !== window;
+const rotateTablet = () => window.parent.postMessage({ type: 'vantpad:rotate' }, '*');
 const now = ref(new Date());
 let clock: number | undefined;
 
@@ -55,6 +60,15 @@ function onKey(e: KeyboardEvent) {
         palette.value = !palette.value;
     }
     // Im Ingame-Tablet schließt Esc das Tablet (sofern keine Palette offen ist)
+    // F6 dreht das Tablet (auch wenn der Fokus in der Oberfläche liegt)
+    if (e.key === 'F6' && inTablet) {
+        e.preventDefault();
+        rotateTablet();
+    }
+    if (e.key === 'Escape' && navOpen.value) {
+        navOpen.value = false;
+        return;
+    }
     if (e.key === 'Escape' && !palette.value && !dialog.open && window.parent !== window) window.parent.postMessage({ type: 'vantpad:close' }, '*');
 }
 onMounted(() => {
@@ -81,7 +95,8 @@ function isActive(to: string) {
 <template>
     <AppDialog />
     <router-view v-if="bare" />
-    <div v-else-if="me" class="shell">
+    <div v-else-if="me" class="shell" :class="{ 'nav-open': navOpen }">
+        <div class="rail-scrim" @click="navOpen = false" />
         <aside class="rail">
             <router-link to="/" class="brandlink"><Brand sub="VantPad" /></router-link>
 
@@ -133,13 +148,17 @@ function isActive(to: string) {
         </aside>
 
         <div class="stage">
-            <div v-if="NUI" class="fallback-bar">Notbetrieb: Der VantPad-Server ist gerade nicht erreichbar. VantPad läuft über den Spielserver und ist nur im Spiel nutzbar.</div>
+            <div v-if="NUI" class="fallback-bar">Notbetrieb: Der VantPad-Server ist gerade nicht erreichbar. VantPad läuft über den Spielserver, alles wird gespeichert und automatisch übertragen, sobald der Server wieder da ist.</div>
             <header class="topbar">
+                <button class="tb-menu iconbtn btn ghost sm" title="Menü" aria-label="Menü" @click="navOpen = !navOpen"><Icon name="menu" :size="18" /></button>
                 <div class="tb-title">{{ pageTitle }}</div>
                 <button class="search-trigger" @click="palette = true">
                     <Icon name="search" :size="16" />
                     <span>Person, Kennzeichen oder Bereich suchen</span>
                     <kbd>Strg K</kbd>
+                </button>
+                <button v-if="inTablet" class="btn ghost sm iconbtn tb-rotate" title="Tablet drehen: hochkant / quer (F6)" aria-label="Tablet drehen" @click="rotateTablet">
+                    <Icon name="rotate" :size="16" />
                 </button>
                 <SuperuserSwitch />
                 <NotificationBell class="tb-bell" />
@@ -410,5 +429,76 @@ kbd {
     min-height: 0;
     overflow-y: auto;
     position: relative;
+}
+/* ------------------------------------------------------------ Schmal (Tablet hochkant) */
+.tb-menu,
+.rail-scrim {
+    display: none;
+}
+@media (max-width: 860px) {
+    .shell {
+        grid-template-columns: 1fr;
+    }
+    .rail {
+        position: fixed;
+        z-index: 7000;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(280px, 82vw);
+        overflow-y: auto;
+        background: var(--bg);
+        transform: translateX(-102%);
+        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+    }
+    .nav-open .rail {
+        transform: none;
+    }
+    .rail-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 6999;
+        background: rgba(6, 4, 12, 0.5);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s;
+    }
+    .nav-open .rail-scrim {
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .tb-menu {
+        display: inline-flex;
+    }
+    .topbar {
+        gap: var(--s2);
+        padding: 0 var(--s3);
+    }
+    .tb-title {
+        min-width: 0;
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .search-trigger {
+        flex: none;
+        width: 36px;
+        padding: 0;
+        justify-content: center;
+    }
+    .search-trigger span,
+    .search-trigger kbd,
+    .tb-clock .date {
+        display: none;
+    }
+    .tb-bell {
+        margin-left: 0;
+    }
+    .tb-clock {
+        margin-left: 4px;
+    }
 }
 </style>

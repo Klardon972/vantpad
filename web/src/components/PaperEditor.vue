@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PaperToneToggle from './PaperToneToggle.vue';
 // Schreiben direkt auf dem Blatt (WYSIWYG). Gespeichert wird weiterhin Markdown, damit Anzeige, Vorlagen und Suche gleich bleiben.
 // Die Werkzeugleiste wird über den Slot-Prop `tools` in die Leiste über dem Blatt gerendert (siehe DocumentEdit.vue).
 import { Markdown } from '@tiptap/markdown';
@@ -114,6 +115,8 @@ defineExpose({ insert });
                 <button type="button" title="Rückgängig (Strg+Z)" :disabled="source || !editor.can().undo()" @click="chain().undo().run()">↶</button>
                 <button type="button" title="Wiederholen (Strg+Y)" :disabled="source || !editor.can().redo()" @click="chain().redo().run()">↷</button>
                 <button type="button" title="Markdown-Quelltext bearbeiten" :class="{ on: source }" @click="toggleSource">Quelltext</button>
+                <span class="sep" />
+                <PaperToneToggle />
             </template>
         </Teleport>
         <textarea v-if="source" class="src" :value="modelValue" spellcheck="true" lang="de" @input="onSource" />
@@ -140,7 +143,7 @@ defineExpose({ insert });
     border-radius: 4px;
     outline: 0;
     resize: vertical;
-    background: #f5f1e8;
+    background: var(--paper-code);
     color: var(--ink);
     font: 13.5px/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }

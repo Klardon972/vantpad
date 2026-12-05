@@ -207,3 +207,29 @@ if Config.PanicCommand then
     RegisterCommand(Config.PanicCommand, function() TriggerServerEvent('vantpad:panic') end, false)
     if Config.PanicKey then RegisterKeyMapping(Config.PanicCommand, 'VantPad-Panikknopf', 'keyboard', Config.PanicKey) end
 end
+
+-- ------------------------------------------------------------------ Fahrzeugmodelle (Add-ons)
+-- Server fragt nach Hashes, die VantPad nicht kennt; Name/Bezeichnung kommen aus den Spieldaten.
+RegisterNetEvent('vantpad:resolveModels', function(hashes)
+    if type(hashes) ~= 'table' then return end
+    local out = {}
+    for _, h in ipairs(hashes) do
+        local hash = tonumber(h)
+        if hash and IsModelInCdimage(hash) and IsModelAVehicle(hash) then
+            local name = GetDisplayNameFromVehicleModel(hash)
+            if name and name ~= '' and name ~= 'CARNOTFOUND' then
+                local label = GetLabelText(name)
+                local make = GetMakeNameFromVehicleModel and GetMakeNameFromVehicleModel(hash) or nil
+                local makeLabel = (make and make ~= '') and GetLabelText(make) or nil
+                out[#out + 1] = {
+                    hash = hash,
+                    name = name,
+                    label = (label ~= 'NULL') and label or nil,
+                    manufacturer = (makeLabel and makeLabel ~= 'NULL') and makeLabel or nil,
+                    classId = GetVehicleClassFromName(hash),
+                }
+            end
+        end
+    end
+    if #out > 0 then TriggerServerEvent('vantpad:modelsResolved', out) end
+end)

@@ -9,6 +9,7 @@
  * Inhalte sind Markdown. Unbekannte Variablen werden leer ersetzt und als Warnung gemeldet.
  */
 import type { Citizen, Vehicle } from '../framework/types.js';
+import { resolveModelSync } from './vehicles.js';
 
 export interface TemplateVar {
     key: string;
@@ -118,7 +119,7 @@ export function citizenVars(c: Citizen, licenses: string[] = []) {
 }
 
 export function vehicleVars(v: Vehicle, ownerName?: string | null) {
-    const model = !v.model ? '' : /^-?\d+$/.test(v.model) ? `Hash ${v.model}` : v.model.charAt(0).toUpperCase() + v.model.slice(1);
+    const model = !v.model ? '' : resolveModelSync(v.model).label;
     return { plate: v.plate, model, type: v.type ? (TYPES[v.type] ?? v.type) : '', owner: ownerName ?? '' };
 }
 

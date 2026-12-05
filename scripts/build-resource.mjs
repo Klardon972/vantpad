@@ -1,6 +1,6 @@
 // Baut den Notbetrieb in die FiveM-Resource:
 //  - resource/vantpad/server/fallback.js   (VantPad-Server als eine Datei, läuft im FiveM-Server mit Node 22)
-//  - resource/vantpad/server/data/          (Postleitzahlen, Gesetze)
+//  - resource/vantpad/server/data/          (Postleitzahlen, Gesetze, Fahrzeugmodelle)
 //  - resource/vantpad/web/                  (Oberfläche für das Tablet im Notbetrieb)
 // Aufruf: node scripts/build-resource.mjs   (vorher: cd web && npm run build)
 import { build } from '../server/node_modules/esbuild/lib/main.js';
@@ -29,7 +29,7 @@ await build({
 
 rmSync(join(res, 'server', 'data'), { recursive: true, force: true });
 mkdirSync(join(res, 'server', 'data'), { recursive: true });
-for (const f of ['postals.json', 'vantage-city-laws.json']) cpSync(join(root, 'server', 'data', f), join(res, 'server', 'data', f));
+for (const f of ['postals.json', 'vantage-city-laws.json', 'vehicles.json']) cpSync(join(root, 'server', 'data', f), join(res, 'server', 'data', f));
 
 const dist = join(root, 'web', 'dist');
 if (!existsSync(join(dist, 'index.html'))) throw new Error('web/dist fehlt – zuerst "cd web && npm run build" ausführen.');

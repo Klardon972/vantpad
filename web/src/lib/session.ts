@@ -5,6 +5,8 @@ export interface Prefs {
     theme: 'dark' | 'light' | 'system';
     accent: string;
     density: 'compact' | 'comfortable';
+    /** Papierton für Dokumente und Wiki */
+    paperTone: 'light' | 'dark';
     widgets: string[];
     navOrder: string[];
     pinned: { label: string; to: string }[];
@@ -12,7 +14,7 @@ export interface Prefs {
 
 export const DEFAULT_WIDGETS = ['me', 'faction', 'proposals', 'staff', 'automation'];
 
-const defaults: Prefs = { theme: 'dark', accent: '#8b5cf6', density: 'comfortable', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [] };
+const defaults: Prefs = { theme: 'dark', accent: '#8b5cf6', density: 'comfortable', paperTone: 'light', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [] };
 
 export interface Me {
     account: {
@@ -68,6 +70,7 @@ export function applyPrefs(p: Prefs) {
     const theme = p.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : p.theme;
     root.dataset.theme = theme;
     root.dataset.density = p.density;
+    root.dataset.paper = p.paperTone === 'dark' ? 'dark' : 'light';
     root.style.setProperty('--accent', p.accent);
     // Lesbare Schrift auf der Akzentfarbe
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(p.accent.slice(i, i + 2), 16));

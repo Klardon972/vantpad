@@ -105,7 +105,7 @@ const hits = computed<Hit[]>(() => {
     const vs = vehicles.value.map((v) => ({
         key: 'v' + v.plate,
         label: v.plate,
-        sub: v.ownerName ?? 'Ohne Halter',
+        sub: [v.modelInfo?.label, v.ownerName ?? 'Ohne Halter'].filter(Boolean).join(' · '),
         icon: 'vehicles',
         to: `/vehicles?q=${encodeURIComponent(v.plate)}`,
         group: 'Fahrzeuge',

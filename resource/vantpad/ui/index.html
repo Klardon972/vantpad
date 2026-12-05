@@ -68,6 +68,52 @@
             body.settled #stage {
                 perspective: none;
             }
+            /* Drehen hochkant <-> quer: Größe und Lage gleiten, danach wieder ohne Transformation */
+            body.turning #tablet {
+                transition:
+                    left 420ms cubic-bezier(0.3, 0.8, 0.25, 1),
+                    top 420ms cubic-bezier(0.3, 0.8, 0.25, 1),
+                    width 420ms cubic-bezier(0.3, 0.8, 0.25, 1),
+                    height 420ms cubic-bezier(0.3, 0.8, 0.25, 1),
+                    border-radius 420ms ease;
+            }
+            body.portrait #tablet {
+                border-radius: 30px;
+            }
+            /* Hochkant: Tasten an die rechte Seite */
+            body.portrait #tablet::before,
+            body.portrait #tablet::after {
+                top: auto;
+                right: -3px;
+                width: 4px;
+                border-radius: 0 3px 3px 0;
+            }
+            body.portrait #tablet::before {
+                top: 90px;
+                height: 46px;
+            }
+            body.portrait #tablet::after {
+                top: 150px;
+                height: 30px;
+            }
+            #rotate {
+                display: grid;
+                place-items: center;
+                width: 22px;
+                height: 18px;
+                margin-right: 2px;
+                padding: 0;
+                border: 0;
+                border-radius: 4px;
+                background: transparent;
+                color: inherit;
+                cursor: pointer;
+                opacity: 0.8;
+            }
+            #rotate:hover {
+                opacity: 1;
+                background: rgba(255, 255, 255, 0.1);
+            }
             body.closing #tablet {
                 transition:
                     transform 380ms cubic-bezier(0.55, 0, 0.8, 0.3),
@@ -323,7 +369,15 @@
                 <div id="cam"></div>
                 <div id="screen">
                     <div id="status">
-                        <div class="l"><span id="clock">--:--</span></div>
+                        <div class="l">
+                            <button id="rotate" title="Hochkant / quer drehen (F6)" aria-label="Tablet drehen">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="7" y="2.5" width="10" height="15" rx="2" />
+                                    <path d="M3 13a9 9 0 0 0 9 8.5M3 13l-1.5 2.5M3 13l2.6 1.4" />
+                                </svg>
+                            </button>
+                            <span id="clock">--:--</span>
+                        </div>
                         <div class="name">VANTPAD</div>
                         <div class="r">
                             <svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor" aria-hidden="true">
@@ -373,20 +427,48 @@
 
             // Größe und Lage in ganzen Pixeln: möglichst groß (94 % Breite, 92 % Höhe), Bildschirm 16:10
             const BEZEL = 18;
+            // Ausrichtung: quer (mittig, groß) oder hochkant (rechts am Rand, Bildschirm 10:16). Bleibt gespeichert.
+            let portrait = localStorage.getItem('vantpad.orientation') === 'portrait';
+            const STATUS = 22;
             function layout() {
-                const maxW = Math.floor(innerWidth * 0.94);
-                const maxH = Math.floor(innerHeight * 0.92);
-                let w = maxW;
-                let h = Math.round((w - 2 * BEZEL) / 1.6 + 22 + 2 * BEZEL);
-                if (h > maxH) {
+                body.classList.toggle('portrait', portrait);
+                let w, h, x, y;
+                if (portrait) {
+                    const maxH = Math.floor(innerHeight * 0.9);
+                    const maxW = Math.floor(innerWidth * 0.46);
                     h = maxH;
-                    w = Math.round((h - 22 - 2 * BEZEL) * 1.6 + 2 * BEZEL);
+                    w = Math.round((h - STATUS - 2 * BEZEL) / 1.6 + 2 * BEZEL);
+                    if (w > maxW) {
+                        w = maxW;
+                        h = Math.round((w - 2 * BEZEL) * 1.6 + STATUS + 2 * BEZEL);
+                    }
+                    x = innerWidth - w - Math.round(innerWidth * 0.035);
+                    y = Math.round((innerHeight - h) / 2);
+                } else {
+                    const maxW = Math.floor(innerWidth * 0.94);
+                    const maxH = Math.floor(innerHeight * 0.92);
+                    w = maxW;
+                    h = Math.round((w - 2 * BEZEL) / 1.6 + STATUS + 2 * BEZEL);
+                    if (h > maxH) {
+                        h = maxH;
+                        w = Math.round((h - STATUS - 2 * BEZEL) * 1.6 + 2 * BEZEL);
+                    }
+                    x = Math.round((innerWidth - w) / 2);
+                    y = Math.round((innerHeight - h) / 2);
                 }
                 const st = document.documentElement.style;
                 st.setProperty('--tab-w', `${w}px`);
                 st.setProperty('--tab-h', `${h}px`);
-                st.setProperty('--tab-x', `${Math.round((innerWidth - w) / 2)}px`);
-                st.setProperty('--tab-y', `${Math.round((innerHeight - h) / 2)}px`);
+                st.setProperty('--tab-x', `${x}px`);
+                st.setProperty('--tab-y', `${y}px`);
+            }
+            function rotate() {
+                portrait = !portrait;
+                localStorage.setItem('vantpad.orientation', portrait ? 'portrait' : 'landscape');
+                body.classList.add('turning');
+                layout();
+                setTimeout(() => body.classList.remove('turning'), 460);
+                nui('orientation', { portrait });
             }
             layout();
             addEventListener('resize', layout);
@@ -507,11 +589,15 @@
                     // Fehler sofort zeigen statt Startbildschirm
                     pendingLoad = false;
                     boot.classList.add('gone');
+                } else if (d.type === 'rotate' || d.type === 'vantpad:rotate') {
+                    rotate();
                 } else if (d.type === 'vantpad:close') {
                     // Nachricht aus der Weboberfläche (Esc)
                     nui('close');
                 }
             });
+
+            $('rotate').onclick = rotate;
 
             retry.onclick = () => {
                 msgText.textContent = 'Verbinde mit VantPad…';
@@ -521,6 +607,7 @@
 
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') nui('close');
+                if (e.key === 'F6') rotate();
             });
         </script>
     </body>

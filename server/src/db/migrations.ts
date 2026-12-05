@@ -1153,6 +1153,56 @@ export const migrations: Migration[] = [
                 WHERE rp.perm = 'faction.ranks' AND JSON_CONTAINS(f.modules, '"orders"')`,
         ],
     },
+    {
+        id: 15,
+        name: 'fahrzeugmodelle',
+        up: [
+            // Zusatzfahrzeuge (Add-ons): Hash -> Modellname/Bezeichnung, im Spiel vom Client ermittelt
+            `CREATE TABLE IF NOT EXISTS vp_vehicle_models (
+                hash INT UNSIGNED NOT NULL PRIMARY KEY,
+                name VARCHAR(64) NULL,
+                label VARCHAR(100) NULL,
+                manufacturer VARCHAR(100) NULL,
+                class_id TINYINT NULL,
+                asked_at TIMESTAMP NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
+    {
+        id: 16,
+        name: 'notbetrieb_abgleich',
+        up: [
+            // Kennung dieser Datenbank: Nutzen VantPad-Server und Notbetrieb verschiedene Datenbanken, wird nachgetragen
+            `INSERT IGNORE INTO vp_settings (k, v) VALUES ('db_instance', JSON_QUOTE(UUID()))`,
+            // Änderungen im Notbetrieb (Tablet-Anfragen), zum Übertragen an den VantPad-Server
+            `CREATE TABLE IF NOT EXISTS vp_offline_journal (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                method VARCHAR(8) NULL,
+                url VARCHAR(500) NULL,
+                body MEDIUMTEXT NULL,
+                created_id VARCHAR(64) NULL,
+                license VARCHAR(64) NULL,
+                identifier VARCHAR(64) NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                status ENUM('pending','shared','sent','failed') NOT NULL DEFAULT 'pending',
+                result VARCHAR(500) NULL,
+                done_at TIMESTAMP NULL,
+                KEY idx_status (status, id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Auf dem VantPad-Server: bereits übernommene Einträge (doppeltes Senden ändert nichts)
+            `CREATE TABLE IF NOT EXISTS vp_offline_import (
+                origin VARCHAR(64) NOT NULL,
+                entry_id INT UNSIGNED NOT NULL,
+                status VARCHAR(16) NOT NULL,
+                result VARCHAR(500) NULL,
+                map_from VARCHAR(200) NULL,
+                map_to VARCHAR(200) NULL,
+                imported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (origin, entry_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

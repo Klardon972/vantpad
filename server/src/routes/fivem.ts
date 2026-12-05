@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { audit } from '../core/audit.js';
 import { accountForLicense, newToken, rememberGroups, safeEqual, sha256 } from '../core/auth.js';
 import { syncWithFramework } from '../core/factions.js';
+import { learnModels, modelsToResolve } from '../core/vehicles.js';
+import { dbInstance, importEntries, type JournalEntry } from '../core/offline.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 
@@ -51,6 +53,34 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         let sync = null;
         if (ctx.config.setupComplete && ctx.adapter) sync = await syncWithFramework(ctx).catch(() => null);
         return { ok: true, setupComplete: ctx.config.setupComplete, publicUrl: ctx.config.publicUrl, sync };
+    });
+
+    /**
+     * Nach dem Notbetrieb: Änderungen übernehmen. Gleiche Datenbank → nichts zu tun (Antwort „shared“),
+     * sonst werden die Anfragen im Namen derselben Personen ausgeführt.
+     */
+    app.post('/api/fivem/offline-sync', async (req) => {
+        guard(req);
+        const entrySchema = z.object({
+            id: z.number().int().positive(),
+            method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']),
+            url: z.string().startsWith('/api/').max(500),
+            body: z.string().max(2_000_000).nullable(),
+            createdId: z.string().max(64).nullable(),
+            license: z.string().min(5).max(64),
+            identifier: z.string().max(64).nullable(),
+            createdAt: z.string(),
+        });
+        const body = z.object({ instance: z.string().max(64), entries: z.array(entrySchema).max(200) }).parse(req.body);
+        const mine = await dbInstance(ctx);
+        if (body.instance && body.instance === mine) {
+            return { sameDatabase: true, results: body.entries.map((e) => ({ id: e.id, status: 'shared' as const })) };
+        }
+        // Spielerschnittstellen und Einrichtung nie über diesen Weg
+        const safe = body.entries.filter((e) => !/^\/api\/(fivem|setup)\b/.test(e.url));
+        const results = await importEntries(app, ctx, body.instance || 'unbekannt', safe as JournalEntry[]);
+        const blocked = body.entries.filter((e) => !safe.includes(e)).map((e) => ({ id: e.id, status: 'failed' as const, result: 'nicht erlaubt' }));
+        return { sameDatabase: false, results: [...results, ...blocked] };
     });
 
     /** Erzeugt einen Einmal-Anmeldelink für das Ingame-Tablet (60 s gültig). */
@@ -103,7 +133,34 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         for (const p of players) if (p.groups) await rememberGroups(ctx, p.license, p.groups).catch(() => {});
         await ctx.timeclock.sync();
         onPlayers();
-        return { ok: true, commands: takeCommands() };
+        const commands: unknown[] = takeCommands();
+        // Unbekannte Fahrzeugmodelle (Add-ons) von einem Spieler im Spiel nachschlagen lassen
+        if (players.length) {
+            const hashes = await modelsToResolve(ctx.requirePool()).catch(() => []);
+            if (hashes.length) commands.push({ identifier: players[0].identifier, type: 'resolveModels', hashes });
+        }
+        return { ok: true, commands };
+    });
+
+    /** Antwort aus dem Spiel: Modellname und Bezeichnung zu Fahrzeug-Hashes. */
+    app.post('/api/fivem/vehicle-models', async (req) => {
+        guard(req);
+        const { models } = z
+            .object({
+                models: z
+                    .array(
+                        z.object({
+                            hash: z.number().int(),
+                            name: z.string().max(64),
+                            label: z.string().max(100).nullish(),
+                            manufacturer: z.string().max(100).nullish(),
+                            classId: z.number().int().min(0).max(30).nullish(),
+                        }),
+                    )
+                    .max(200),
+            })
+            .parse(req.body);
+        return { ok: true, learned: await learnModels(ctx.requirePool(), models) };
     });
 
     /** Offene Befehle an Spieler (Hinweise, Wegpunkte) abholen. Werden nur einmal ausgeliefert. */

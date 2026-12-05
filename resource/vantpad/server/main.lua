@@ -84,12 +84,67 @@ AddEventHandler('vantpad:fb:status', function(ok, err)
     end
 end)
 
+-- ------------------------------------------------------------------ Uebertragung nach dem Notbetrieb
+-- Aenderungen aus dem Notbetrieb liegen im Journal (vp_offline_journal). Ist der VantPad-Server wieder da, werden sie
+-- in Paketen an ihn geschickt. Bei gleicher Datenbank markiert der Server sie nur als uebernommen.
+local syncing = false
+local journalPending, journalNext = {}, 0
+AddEventHandler('vantpad:fb:journalRes', function(id, text)
+    local cb = journalPending[id]
+    if not cb then return end
+    journalPending[id] = nil
+    local ok, data = pcall(json.decode, text or '')
+    cb(ok and data or { error = 'ungueltige Antwort' })
+end)
+
+local function readJournal(cb)
+    journalNext = journalNext + 1
+    local id = journalNext
+    journalPending[id] = cb
+    TriggerEvent('vantpad:fb:journal', id)
+    SetTimeout(20000, function()
+        if journalPending[id] then
+            journalPending[id] = nil
+            cb({ error = 'keine Antwort von server/fallback.js' })
+        end
+    end)
+end
+
+local function syncJournal(round)
+    round = round or 1
+    if syncing and round == 1 then return end
+    syncing = true
+    readJournal(function(j)
+        if j.error or not j.entries or #j.entries == 0 then
+            if j.error then VP.debug('Journal:', j.error) end
+            syncing = false
+            return
+        end
+        VP.remoteRequest('POST', '/api/fivem/offline-sync', { instance = j.instance or '', entries = j.entries }, function(status, body)
+            if status ~= 200 or not body then
+                VP.log(('^3Notbetrieb-Daten konnten noch nicht uebertragen werden (%s), neuer Versuch spaeter.^7'):format(tostring(status)))
+                syncing = false
+                return
+            end
+            TriggerEvent('vantpad:fb:journalDone', json.encode({ results = body.results }))
+            -- Volles Paket: weitere Eintraege folgen
+            if #j.entries >= 200 and round < 50 then
+                SetTimeout(1500, function() syncJournal(round + 1) end)
+            else
+                syncing = false
+            end
+        end)
+    end)
+end
+
 local function backToRemote()
     VP.mode = 'remote'
     ready = true
     TriggerEvent('vantpad:fb:stop')
     resetTablets()
     VP.log(('^2Wieder mit %s verbunden, Notbetrieb beendet.^7'):format(VP.url))
+    -- Kurz warten, bis der Notbetrieb seine letzten Antworten geschrieben hat
+    SetTimeout(3000, function() syncJournal() end)
 end
 
 local function hello(withDb)
@@ -110,6 +165,8 @@ local function hello(withDb)
             end
             ready = true
             VP.setupComplete = body.setupComplete
+            -- Reste aus einem frueheren Notbetrieb (z. B. Neustart vor der Uebertragung) nachreichen
+            if body.setupComplete then syncJournal() end
         elseif status == 401 then
             VP.log('^1Server-Token abgelehnt. Pruefe "set vantpad_token" in der server.cfg.^7')
         elseif VP.mode ~= 'fallback' then
@@ -275,6 +332,8 @@ function VP.runCommands(list)
                 if adapter.setJob then adapter.setJob(src, c.job, tonumber(c.grade) or 0) end
             elseif c.type == 'radio' then
                 TriggerClientEvent('vantpad:radio', src, c.frequency)
+            elseif c.type == 'resolveModels' then
+                TriggerClientEvent('vantpad:resolveModels', src, c.hashes)
             end
         end
     end
@@ -368,3 +427,23 @@ RegisterCommand('vantpad_status', function(src)
         VP.url ~= '' and VP.url or '(leer)', VP.token ~= '' and 'gesetzt' or '(leer)', adapter and adapter.id or '?', tostring(ready),
         VP.mode == 'fallback' and 'Notbetrieb (im FiveM-Server)' or 'VantPad-Server', fallbackBlocked and (' | Notbetrieb nicht moeglich: ' .. fallbackBlocked) or ''))
 end, true)
+
+-- ------------------------------------------------------------------ Fahrzeugmodelle (Add-ons)
+-- Der VantPad-Server kennt nur Grundspiel-Fahrzeuge. Unbekannte Hashes schlägt ein Client nach
+-- (GetDisplayNameFromVehicleModel / GetLabelText) und meldet Name und Bezeichnung zurück.
+RegisterNetEvent('vantpad:modelsResolved', function(models)
+    if type(models) ~= 'table' or #models == 0 or #models > 200 then return end
+    local clean = {}
+    for _, m in ipairs(models) do
+        if type(m) == 'table' and tonumber(m.hash) and type(m.name) == 'string' and #m.name > 0 and #m.name <= 64 then
+            clean[#clean + 1] = {
+                hash = math.floor(tonumber(m.hash)),
+                name = m.name,
+                label = type(m.label) == 'string' and m.label:sub(1, 100) or nil,
+                manufacturer = type(m.manufacturer) == 'string' and m.manufacturer:sub(1, 100) or nil,
+                classId = tonumber(m.classId),
+            }
+        end
+    end
+    if #clean > 0 then VP.request('POST', '/api/fivem/vehicle-models', { models = clean }, function() end) end
+end)

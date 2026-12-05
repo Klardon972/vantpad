@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Fahrzeuge der Person: Kennzeichen, Typ, Modell, Fahndungsstatus; Klick öffnet die Fahrzeugakte.
 import { computed } from 'vue';
+import VehicleModel from '../../components/VehicleModel.vue';
 import { useCitizen } from '../../lib/citizen';
 
 const { data } = useCitizen();
@@ -28,7 +29,7 @@ const wantedCount = computed(() => vehicles.value.filter((v) => v.wanted).length
                 <tr v-for="v in vehicles" :key="v.plate" class="clickable" @click="$router.push(`/vehicles/${encodeURIComponent(v.plate)}`)">
                     <td><span class="plate">{{ v.plate }}</span></td>
                     <td class="muted">{{ TYPE[v.type] ?? v.type ?? '–' }}</td>
-                    <td class="muted">{{ v.model ?? 'unbekannt' }}</td>
+                    <td><VehicleModel :info="v.modelInfo" :raw="v.model" /></td>
                     <td>
                         <span v-if="v.wanted" class="chip bad" :title="v.wantedReason ?? ''">Fahndung</span>
                         <span v-else class="faint">–</span>

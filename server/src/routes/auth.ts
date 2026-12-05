@@ -112,6 +112,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
                 theme: z.enum(['dark', 'light', 'system']).optional(),
                 accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
                 density: z.enum(['compact', 'comfortable']).optional(),
+                paperTone: z.enum(['light', 'dark']).optional(),
                 widgets: z.array(z.string().max(32)).max(20).optional(),
                 navOrder: z.array(z.string().max(32)).max(30).optional(),
                 pinned: z.array(z.object({ label: z.string().max(40), to: z.string().max(200) })).max(12).optional(),

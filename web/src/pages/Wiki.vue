@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PaperToneToggle from '../components/PaperToneToggle.vue';
 // Wiki: Seitenbaum je Fraktion links, Seite rechts (Markdown auf Papier), Versionen, Suche.
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -224,6 +225,7 @@ async function remove() {
 
                 <div class="content-wrap" :class="{ split: versions }">
                     <div class="desk">
+                        <PaperToneToggle class="desk-tone" />
                         <article class="sheet wsheet">
                             <div class="sheet-pad">
                                 <div class="meta small">
@@ -493,7 +495,7 @@ async function remove() {
 }
 .meta .chip {
     color-scheme: light;
-    background: #ece6d8;
+    background: var(--paper-code);
     color: var(--ink-2);
 }
 .doc-title {
@@ -525,7 +527,7 @@ async function remove() {
     font: 14px var(--serif);
 }
 .kid:hover {
-    background: #f3efe5;
+    background: var(--paper-th);
 }
 .kid span {
     color: var(--ink-2);

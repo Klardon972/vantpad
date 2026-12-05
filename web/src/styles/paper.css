@@ -12,6 +12,13 @@
     --ink-3: #8a8174;
     --ink-line: #d9d2c4;
     --serif: 'Source Serif 4', 'Georgia', 'Times New Roman', serif;
+    --paper-link: #3b2a8f;
+    --paper-code: #efeadf;
+    --paper-cell: #bdb4a3;
+    --paper-th: #f0ebe0;
+    --paper-sign: #22305f;
+    --paper-mark: rgba(180, 40, 40, 0.07);
+    --paper-stamp-blend: multiply;
 }
 
 /* Schreibtisch hinter dem Blatt */
@@ -24,6 +31,25 @@
     background:
         radial-gradient(120% 70% at 50% 0%, color-mix(in oklab, var(--accent) 7%, transparent), transparent 70%),
         color-mix(in oklab, var(--bg) 70%, #000);
+}
+/* Papier-Umschalter in der Ecke des Schreibtischs (Ansichtsseiten) */
+.desk {
+    position: relative;
+}
+.desk:has(> .desk-tone) {
+    padding-top: 54px;
+}
+.desk-tone {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2;
+    backdrop-filter: blur(10px);
+}
+@container (max-width: 880px) {
+    .desk-tone .tone-label {
+        display: none;
+    }
 }
 [data-theme='light'] .desk {
     background:
@@ -48,6 +74,10 @@
         0 24px 60px -18px rgba(0, 0, 0, 0.55),
         0 8px 20px -10px rgba(0, 0, 0, 0.35);
     color-scheme: light;
+    caret-color: var(--ink);
+    transition:
+        background-color 0.25s ease,
+        color 0.25s ease;
 }
 .sheet-pad {
     padding: 0 clamp(24px, 8cqw, 72px);
@@ -245,7 +275,7 @@
     margin: 1.6em 0;
 }
 .paper-body a {
-    color: #3b2a8f;
+    color: var(--paper-link);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -253,13 +283,13 @@
     font-size: 0.88em;
     padding: 1px 5px;
     border-radius: 3px;
-    background: #efeadf;
+    background: var(--paper-code);
     color: var(--ink);
 }
 .paper-body pre {
     padding: 10px 14px;
     border-radius: 4px;
-    background: #efeadf;
+    background: var(--paper-code);
     overflow: auto;
 }
 .paper-body pre code {
@@ -276,14 +306,14 @@
 }
 .paper-body th,
 .paper-body td {
-    border: 1px solid #bdb4a3;
+    border: 1px solid var(--paper-cell);
     padding: 6px 10px;
     text-align: left;
     vertical-align: top;
     min-width: 40px;
 }
 .paper-body th {
-    background: #f0ebe0;
+    background: var(--paper-th);
     font-weight: 650;
     color: var(--ink);
 }
@@ -371,7 +401,7 @@
 }
 .sign-name {
     font: italic 400 22px/1 var(--serif);
-    color: #22305f;
+    color: var(--paper-sign);
     padding: 0 4px 6px;
     min-height: 28px;
 }
@@ -393,7 +423,7 @@
     color: var(--sc, #5b3fc4);
     border: 3px double currentColor;
     opacity: 0.78;
-    mix-blend-mode: multiply;
+    mix-blend-mode: var(--paper-stamp-blend);
     font: 700 10.5px/1.15 var(--font);
     letter-spacing: 0.04em;
 }
@@ -425,7 +455,7 @@
 .watermark span {
     transform: rotate(-28deg);
     font: 700 clamp(56px, 15cqw, 120px) var(--display);
-    color: rgba(180, 40, 40, 0.07);
+    color: var(--paper-mark);
     letter-spacing: 0.08em;
     white-space: nowrap;
 }
@@ -486,4 +516,74 @@
 }
 .paper-tools .grow {
     flex: 1;
+}
+
+/* ---------------------------------------------------------------- Dunkles Papier
+   Umschaltbar pro Person (prefs.paperTone, gesetzt als <html data-paper="dark">).
+   Graublaues Blatt statt Schwarz; alle Textfarben mindestens WCAG AA auf --paper. */
+[data-paper='dark'] .sheet,
+[data-paper='dark'] .paper-body {
+    --paper: #1e2330;
+    --paper-edge: #2a3142;
+    --ink: #e6e3dc; /* 12,2:1 */
+    --ink-2: #bdb8ae; /* 7,9:1 */
+    --ink-3: #9a958c; /* 5,3:1 */
+    --ink-line: #3a4255;
+    --paper-link: #b7a6ff; /* 7,9:1 */
+    --paper-code: #2a3142;
+    --paper-cell: #4a536a;
+    --paper-th: #283043;
+    --paper-sign: #a9bdf5;
+    --paper-mark: rgba(255, 120, 120, 0.06);
+    --paper-stamp-blend: screen;
+}
+[data-paper='dark'] .sheet {
+    color-scheme: dark;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 1px 2px rgba(0, 0, 0, 0.3),
+        0 24px 60px -18px rgba(0, 0, 0, 0.7),
+        0 8px 20px -10px rgba(0, 0, 0, 0.5);
+}
+[data-paper='dark'] .lh-emblem {
+    background: #11141c;
+}
+[data-paper='dark'] .stamp {
+    opacity: 0.85;
+}
+[data-paper='dark'] .paper-body ::selection,
+[data-paper='dark'] .sheet ::selection {
+    background: color-mix(in oklab, var(--accent) 45%, transparent);
+    color: #fff;
+}
+[data-paper='dark'] .paper-body .selectedCell {
+    background: color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+/* Druck bleibt immer hell */
+@media print {
+    [data-paper='dark'] .sheet,
+    [data-paper='dark'] .paper-body {
+        --paper: #fff;
+        --ink: #000;
+        --ink-2: #333;
+        --ink-3: #555;
+        --ink-line: #bbb;
+        --paper-link: #000;
+        --paper-code: #f2f2f2;
+        --paper-cell: #999;
+        --paper-th: #eee;
+        --paper-sign: #22305f;
+        --paper-mark: rgba(180, 40, 40, 0.07);
+        --paper-stamp-blend: multiply;
+    }
+    [data-paper='dark'] .sheet {
+        color-scheme: light;
+        box-shadow: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sheet {
+        transition: none;
+    }
 }

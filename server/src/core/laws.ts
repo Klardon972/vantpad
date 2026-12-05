@@ -56,7 +56,7 @@ function splitLabel(line: string): { label: string; values: string } {
     const idx = l.search(VALUE_RE);
     if (idx <= 0) return { label: '', values: l };
     let label = l.slice(0, idx).replace(/[|:\s]+$/, '').trim();
-    if (/^(Strafrahmen|Mindeststrafe|Regel|Geldstrafe|Bußgeld|Strafe|Höchststrafe)/i.test(label)) label = '';
+    if (/^(Strafrahmen|Mindeststrafe|Regel|Geldstrafe|Bußgeld|Strafe|Höchststrafe)\b/i.test(label)) label = '';
     return { label, values: l.slice(idx) };
 }
 

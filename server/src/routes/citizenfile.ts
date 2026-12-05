@@ -5,6 +5,7 @@ import { authenticate } from '../core/auth.js';
 import { logCitizenActivity } from '../core/citizenfile.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
+import { withModels } from '../core/vehicles.js';
 
 /**
  * Bürgerakte: Fahndung, Verkehrspunkte, Blutgruppe, Foto, Labels, Vermerke, Verlauf.
@@ -347,7 +348,7 @@ export function citizenFileRoutes(app: FastifyInstance, ctx: AppContext) {
         const owner = v.owner ? await adapter.getCitizen(v.owner) : null;
         const [p] = await pool.query<Row[]>('SELECT * FROM vp_vehicle_props WHERE plate = ?', [v.plate]);
         return {
-            vehicle: v,
+            vehicle: { ...v, modelInfo: (await withModels(pool, [v]))[0].modelInfo },
             owner: owner ? { identifier: owner.identifier, name: `${owner.firstname} ${owner.lastname}`, phone: owner.phone } : null,
             ownerWanted: owner ? (await loadCitizenProps(ctx, owner.identifier)).wanted : false,
             wanted: !!p[0]?.wanted,

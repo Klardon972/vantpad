@@ -8,6 +8,7 @@ import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 import type { Citizen } from '../framework/types.js';
 import { loadCitizenProps, visibleLabels } from './citizenfile.js';
+import { withModels } from '../core/vehicles.js';
 
 /** Alter aus "TT.MM.JJJJ", "JJJJ-MM-TT" oder "MM/TT/JJJJ" (ESX). null, wenn nicht lesbar. */
 export function ageOf(dob: string | null, now = new Date()): number | null {
@@ -109,7 +110,7 @@ export function registryRoutes(app: FastifyInstance, ctx: AppContext) {
             age: ageOf(citizen.dateofbirth),
             job,
             summary: { ...summary, vehicles: vehicles.length },
-            vehicles,
+            vehicles: await withModels(pool, vehicles),
             licenses,
             online: ctx.fivem.players.has(id),
             props,
@@ -195,6 +196,6 @@ export function registryRoutes(app: FastifyInstance, ctx: AppContext) {
             const [w] = await ctx.requirePool().query<Row[]>('SELECT plate FROM vp_vehicle_props WHERE wanted = 1 AND plate IN (?)', [list.map((v) => v.plate)]);
             for (const r of w) wanted.add(String(r.plate));
         }
-        return list.map((v) => ({ ...v, ownerName: v.owner ? owners.get(v.owner) : null, wanted: wanted.has(v.plate) }));
+        return (await withModels(ctx.requirePool(), list)).map((v) => ({ ...v, ownerName: v.owner ? owners.get(v.owner) : null, wanted: wanted.has(v.plate) }));
     });
 }

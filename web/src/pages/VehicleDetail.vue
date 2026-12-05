@@ -3,6 +3,7 @@ import { ask } from '../lib/dialog';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
+import VehicleModel from '../components/VehicleModel.vue';
 import { del, get, post, put } from '../lib/api';
 import { ago, dateTime } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
@@ -50,7 +51,6 @@ async function run(fn: () => Promise<unknown>) {
 const setWanted = () => run(() => put(`/api/vehicles/${encodeURIComponent(d.value.vehicle.plate)}/wanted`, { wanted: !d.value.wanted, reason: reason.value, days: d.value.wanted ? null : days.value }));
 const addNote = () => run(() => post(`/api/vehicles/${encodeURIComponent(d.value.vehicle.plate)}/notes`, { content: noteText.value, visibility: noteAll.value ? 'all' : 'faction' })).then(() => (noteText.value = ''));
 const deleteNote = async (id: number) => (await ask('Vermerk löschen?')) && run(() => del(`/api/notes/${id}`));
-const model = (m: string | null) => (!m ? 'unbekannt' : /^-?\d+$/.test(m) ? `Hash ${m}` : m.charAt(0).toUpperCase() + m.slice(1));
 const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieben', wanted_cleared: 'hat die Fahndung aufgehoben', note_added: 'hat einen Vermerk angelegt', note_deleted: 'hat einen Vermerk gelöscht' };
 </script>
 
@@ -59,10 +59,12 @@ const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieb
         <router-link to="/vehicles" class="btn ghost sm back"><Icon name="back" :size="14" /> Fahrzeugsuche</router-link>
         <div v-if="error" class="error-box">{{ error }}</div>
         <template v-if="d">
+            <div class="vmodel-card">
+                <VehicleModel :info="d.vehicle.modelInfo" :raw="d.vehicle.model" size="lg" />
+            </div>
             <header class="vhead">
                 <span class="plate big">{{ d.vehicle.plate }}</span>
                 <div class="vmeta">
-                    <div class="vm"><span class="l">Modell</span><span>{{ model(d.vehicle.model) }}</span></div>
                     <div class="vm"><span class="l">Typ</span><span>{{ TYPES[d.vehicle.type] ?? d.vehicle.type ?? '–' }}</span></div>
                     <div class="vm">
                         <span class="l">Halter</span>
@@ -159,6 +161,13 @@ const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieb
 }
 .back {
     margin-bottom: var(--s4);
+}
+.vmodel-card {
+    padding: var(--s5);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    margin-bottom: var(--s3);
 }
 .vhead {
     display: grid;

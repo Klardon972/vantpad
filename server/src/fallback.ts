@@ -12,11 +12,12 @@ import { buildApp } from './app.js';
 import { useInlineConfig } from './config.js';
 import { AppContext } from './context.js';
 import type { Row } from './db/pool.js';
-import { parseConnectionString } from './db/pool.js';
+import { createPool, parseConnectionString } from './db/pool.js';
 import { runMigrations } from './db/migrations.js';
 import { startBackground } from './runtime.js';
 import { audit } from './core/audit.js';
 import { buildSuggestions, importFaction, syncWithFramework } from './core/factions.js';
+import { dbInstance, journal, journalStats, markEntries, pendingEntries } from './core/offline.js';
 
 declare const on: (name: string, cb: (...args: any[]) => void) => void;
 declare const onNet: (name: string, cb: (...args: any[]) => void) => void;
@@ -159,13 +160,72 @@ onNet('vantpad:fb:api', async (id: number, req: { method?: string; url?: string;
     try {
         const headers: Record<string, string> = {};
         if (req.auth) headers.authorization = String(req.auth).slice(0, 200);
-        const r = await inject(method, url, typeof req.body === 'string' ? req.body : null, headers);
+        const reqBody = typeof req.body === 'string' ? req.body : null;
+        const r = await inject(method, url, reqBody, headers);
         reply(r.status, r.text);
+        // Änderung für die Übertragung an den VantPad-Server festhalten (Fehler hier dürfen das Tablet nicht stören)
+        if (ctx) await journal(ctx, method, url, reqBody, headers.authorization, r.status, r.text).catch((e) => log(`Journal: ${(e as Error).message}`));
     } catch (e) {
         reply(500, JSON.stringify({ error: (e as Error).message }));
     } finally {
         inflight.set(src, (inflight.get(src) ?? 1) - 1);
     }
+});
+
+/**
+ * Übertragung an den VantPad-Server (Lua fragt, sobald der Server wieder erreichbar ist):
+ * vantpad:fb:journal  → offene Einträge + Kennung der Datenbank;  vantpad:fb:journalDone → Ergebnis speichern.
+ * Läuft auch, wenn der Notbetrieb schon beendet ist (eigene kurze Verbindung).
+ */
+async function withCtx<T>(fn: (c: AppContext) => Promise<T>): Promise<T> {
+    if (ctx) return fn(ctx);
+    const raw = GetConvar('mysql_connection_string', '') || GetConvar('mysql_connection_string_ghmattimysql', '');
+    const p = raw ? parseConnectionString(raw) : undefined;
+    if (!p?.database) throw new Error('Keine Datenbank in der server.cfg.');
+    useInlineConfig({
+        port: 0,
+        publicUrl: '',
+        db: { host: p.host ?? 'localhost', port: p.port ?? 3306, user: p.user ?? 'root', password: p.password ?? '', database: p.database },
+        framework: 'esx',
+        serverToken: token || 'notbetrieb',
+        setupComplete: true,
+    });
+    const c = new AppContext();
+    c.pool = createPool(c.config.db!);
+    try {
+        return await fn(c);
+    } finally {
+        await c.pool.end().catch(() => {});
+    }
+}
+
+on('vantpad:fb:journal', (id: number) => {
+    withCtx(async (c) => {
+        const [t] = await c.requirePool().query<Row[]>("SHOW TABLES LIKE 'vp_offline_journal'");
+        if (!t.length) return { instance: '', entries: [] };
+        return { instance: await dbInstance(c), entries: await pendingEntries(c) };
+    })
+        .then((r) => emit('vantpad:fb:journalRes', id, JSON.stringify(r)))
+        .catch((e: Error) => emit('vantpad:fb:journalRes', id, JSON.stringify({ error: e.message })));
+});
+
+on('vantpad:fb:journalDone', (text: string) => {
+    let results: any[] = [];
+    try {
+        results = JSON.parse(text)?.results ?? [];
+    } catch {
+        return;
+    }
+    withCtx(async (c) => {
+        await markEntries(c, results);
+        return journalStats(c);
+    })
+        .then((st) => {
+            const n = results.length;
+            const failed = results.filter((r) => r.status === 'failed').length;
+            if (n) log(`Notbetrieb-Daten übertragen: ${n - failed} übernommen${failed ? `, ^3${failed} abgelehnt^7` : ''}${st.pending ? `, ${st.pending} folgen` : ''}.`);
+        })
+        .catch((e: Error) => log(`^1Übertragung nicht gespeichert: ${e.message}^7`));
 });
 
 on('playerDropped', () => inflight.delete(Number((globalThis as any).source)));

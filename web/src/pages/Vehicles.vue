@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import PageHeader from '../components/PageHeader.vue';
+import VehicleModel from '../components/VehicleModel.vue';
 import { get } from '../lib/api';
 
 const route = useRoute();
@@ -14,7 +15,6 @@ let timer: number | undefined;
 const TYPES: Record<string, string> = { car: 'PKW', bike: 'Motorrad', boat: 'Boot', heli: 'Hubschrauber', plane: 'Flugzeug', truck: 'LKW' };
 const typeName = (t: string | null) => (t ? (TYPES[t] ?? t) : '–');
 // ESX speichert nur den Modell-Hash; Klarnamen liefert später die FiveM-Resource
-const modelName = (m: string | null) => (!m ? '–' : /^-?\d+$/.test(m) ? `Hash ${m}` : m.charAt(0).toUpperCase() + m.slice(1));
 
 async function search() {
     error.value = '';
@@ -60,7 +60,7 @@ onMounted(search);
             <tbody>
                 <tr v-for="v in results" :key="v.plate" class="clickable" @click="router.push(`/vehicles/${encodeURIComponent(v.plate)}`)">
                     <td><span class="plate">{{ v.plate }}</span><span v-if="v.wanted" class="chip bad tiny">Fahndung</span></td>
-                    <td class="muted">{{ modelName(v.model) }}</td>
+                    <td><VehicleModel :info="v.modelInfo" :raw="v.model" /></td>
                     <td class="muted">{{ typeName(v.type) }}</td>
                     <td>{{ v.ownerName ?? '–' }}</td>
                 </tr>

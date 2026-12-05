@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PaperToneToggle from '../components/PaperToneToggle.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccessEditor from '../components/AccessEditor.vue';
@@ -235,6 +236,7 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
 
             <div class="layout">
                 <div class="desk">
+                    <PaperToneToggle class="desk-tone" />
                     <DocSheet
                         :faction-id="d.factionId"
                         :category="d.category"

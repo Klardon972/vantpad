@@ -31,7 +31,7 @@ async function search() {
             results.value = r.map((c) => ({ id: c.identifier, label: `${c.firstname} ${c.lastname}`, sub: [c.num ? `Stb-${c.num}` : null, c.dateofbirth, c.phone].filter(Boolean).join(' · ') }));
         } else if (props.kind === 'vehicle') {
             const r = await get<any[]>(`/api/vehicles?q=${encodeURIComponent(t)}`);
-            results.value = r.map((v) => ({ id: v.plate, label: v.plate, sub: v.ownerName ?? '' }));
+            results.value = r.map((v) => ({ id: v.plate, label: v.plate, sub: [v.modelInfo?.label, v.ownerName].filter(Boolean).join(' · ') }));
         } else {
             const r = await get<any>(`/api/documents?q=${encodeURIComponent(t)}&drafts=all`);
             results.value = r.items.map((d: any) => ({ id: String(d.id), label: d.title, sub: `Dok-${d.id} · ${d.creatorName}` }));
