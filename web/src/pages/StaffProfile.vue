@@ -68,9 +68,28 @@ const grantable = computed(() => (p.value?.ranks ?? []).filter((r: any) => can.v
 const conductTotal = computed(() => Object.values(p.value?.conduct ?? {}).reduce((a: number, b: any) => a + Number(b), 0));
 
 // ---- Bearbeiten (je Aktion ein Dialog mit Pflicht-Begründung, wie bei FiveNet, aber gebündelt)
-type Dlg = 'absence' | 'note' | 'name' | 'labels' | 'grade' | 'fire' | null;
+type Dlg = 'absence' | 'note' | 'name' | 'labels' | 'grade' | 'fire' | 'serviceNo' | null;
 const dlg = ref<Dlg>(null);
-const form = reactive({ from: '', to: '', reason: '', note: '', prefix: '', suffix: '', labels: [] as number[], grade: 0 });
+const form = reactive({ from: '', to: '', reason: '', note: '', prefix: '', suffix: '', labels: [] as number[], grade: 0, serviceNo: '' });
+// Dienstnummer beim Tippen prüfen (ob schon vergeben)
+const sn = reactive({ checking: false, takenBy: null as string | null });
+let snTimer: number | undefined;
+watch(() => form.serviceNo, (v) => {
+    clearTimeout(snTimer);
+    sn.takenBy = null;
+    if (dlg.value !== 'serviceNo' || !v.trim()) return;
+    sn.checking = true;
+    snTimer = window.setTimeout(async () => {
+        try {
+            const r = await get(`/api/staff/service-no?no=${encodeURIComponent(v.trim())}&except=${enc()}`);
+            if (form.serviceNo === v) sn.takenBy = r.takenBy;
+        } catch (e: any) {
+            error.value = e.message;
+        } finally {
+            sn.checking = false;
+        }
+    }, 250);
+});
 function open(d: Exclude<Dlg, null>) {
     Object.assign(form, {
         from: p.value.absenceFrom ?? new Date().toISOString().slice(0, 10),
@@ -81,6 +100,7 @@ function open(d: Exclude<Dlg, null>) {
         suffix: p.value.suffix ?? '',
         labels: [...p.value.labels],
         grade: p.value.grade,
+        serviceNo: p.value.serviceNo ?? '',
     });
     dlg.value = d;
 }
@@ -95,6 +115,7 @@ async function submit() {
         if (d === 'labels') await put(`/api/staff/colleagues/${id}/labels`, { labelIds: form.labels, reason: form.reason });
         if (d === 'grade') Object.assign(r, await post(`/api/staff/colleagues/${id}/grade`, { grade: form.grade, reason: form.reason }));
         if (d === 'fire') Object.assign(r, await post(`/api/staff/colleagues/${id}/fire`, { reason: form.reason }));
+        if (d === 'serviceNo') await put(`/api/staff/colleagues/${id}/service-no`, { serviceNo: form.serviceNo.trim(), reason: form.reason });
     });
     if (!ok) return;
     dlg.value = null;
@@ -107,7 +128,7 @@ const clearAbsence = () => run(async () => {
     await load();
 }, 'Abwesenheit entfernt.');
 const reasonOk = computed(() => form.reason.trim().length >= 3);
-const DLG_TITLE: Record<string, string> = { absence: 'Abwesenheit', note: 'Personalnotiz', name: 'Namenszusatz', labels: 'Labels', grade: 'Rang ändern', fire: 'Entlassen' };
+const DLG_TITLE: Record<string, string> = { absence: 'Abwesenheit', note: 'Personalnotiz', name: 'Namenszusatz', labels: 'Labels', grade: 'Rang ändern', fire: 'Entlassen', serviceNo: 'Dienstnummer' };
 
 // ---- Tabs
 const act = ref<any[]>([]);
@@ -188,6 +209,11 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
                 <section class="panel card">
                     <h3>Angaben</h3>
                     <dl>
+                        <dt>Dienstnummer</dt>
+                        <dd>
+                            {{ p.serviceNo ?? '–' }}
+                            <button v-if="mayEdit && can.labels" class="btn ghost sm" @click="open('serviceNo')">Ändern</button>
+                        </dd>
                         <dt>Telefon</dt><dd><PhoneLink :number="p.phone" /></dd>
                         <dt>Geburtsdatum</dt><dd>{{ p.dateofbirth ?? '–' }}</dd>
                         <dt>Dabei seit</dt><dd>{{ p.joinedAt ? dateTime(p.joinedAt) : '–' }}</dd>
@@ -329,6 +355,13 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
                     <label class="field"><span>Vor dem Namen</span><input v-model="form.prefix" class="input" maxlength="30" placeholder="z. B. Dr." /></label>
                     <label class="field"><span>Nach dem Namen</span><input v-model="form.suffix" class="input" maxlength="30" placeholder="z. B. (SEK)" /></label>
                 </div>
+                <label v-if="dlg === 'serviceNo'" class="field">
+                    <span>Dienstnummer (leer = keine)</span>
+                    <input v-model="form.serviceNo" class="input" maxlength="20" placeholder="z. B. 042" />
+                    <small v-if="sn.checking" class="faint">wird geprüft …</small>
+                    <small v-else-if="sn.takenBy" class="bad-text">Schon vergeben an {{ sn.takenBy }}.</small>
+                    <small v-else-if="form.serviceNo.trim() && form.serviceNo.trim() !== (p.serviceNo ?? '')" class="ok-text">frei</small>
+                </label>
                 <div v-if="dlg === 'labels'" class="pick">
                     <label v-for="l in p.allLabels" :key="l.id" class="tog">
                         <input v-model="form.labels" type="checkbox" class="check" :value="l.id" />
@@ -349,7 +382,7 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
                 </label>
                 <div class="row-actions">
                     <button type="button" class="btn sm ghost" @click="dlg = null">Abbrechen</button>
-                    <button class="btn sm" :class="dlg === 'fire' ? 'danger-btn' : 'primary'" :disabled="!reasonOk || (dlg === 'grade' && form.grade === p.grade)">
+                    <button class="btn sm" :class="dlg === 'fire' ? 'danger-btn' : 'primary'" :disabled="!reasonOk || (dlg === 'grade' && form.grade === p.grade) || (dlg === 'serviceNo' && (!!sn.takenBy || sn.checking))">
                         {{ dlg === 'fire' ? 'Entlassen' : 'Speichern' }}
                     </button>
                 </div>
@@ -380,6 +413,12 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
 </template>
 
 <style scoped>
+.bad-text {
+    color: var(--bad, #e11d48);
+}
+.ok-text {
+    color: var(--ok, #16a34a);
+}
 .stbno {
     font: 500 13px var(--font);
     margin-left: 8px;

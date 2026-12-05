@@ -132,9 +132,24 @@ const mapItems = computed<MapItem[]>(() => {
         if (!u.position) continue;
         items.push({ id: `u${u.id}`, kind: 'player', x: u.position.x, y: u.position.y, color: u.color, label: u.initials, title: `${u.name} · ${UNIT_STATUS[u.status].label}` });
     }
+    // Emergency-Dispatch-Fahrzeuge (Funkrufname + FMS-Status); deren Besatzung nicht noch einmal einzeln zeigen
+    const inEmd = new Set<string>();
+    for (const v of st.value.emd?.vehicles ?? []) {
+        for (const c of v.crew) if (c.identifier) inEmd.add(c.identifier);
+        if (!v.position) continue;
+        items.push({
+            id: `e${v.callsign}`,
+            kind: 'player',
+            x: v.position.x,
+            y: v.position.y,
+            color: emdColor(v.status),
+            label: `${v.callsign}${v.status ? ` · S${v.status}` : ''}`,
+            title: `${v.callsign}${v.statusText ? ` · ${v.statusText}` : ''} · ${v.crew.map((c: any) => c.name).join(', ')}`,
+        });
+    }
     // Kollegen im Dienst ohne Einheit (wie FiveNet-Leitstelle: alle Kräfte auf der Karte)
     for (const p of st.value.onDuty ?? []) {
-        if (p.unit || !p.position) continue;
+        if (p.unit || !p.position || inEmd.has(p.identifier)) continue;
         items.push({
             id: `p${p.identifier}`,
             kind: 'player',
@@ -148,9 +163,19 @@ const mapItems = computed<MapItem[]>(() => {
     }
     return items;
 });
+// FMS-Status: 1/2 frei (grün), 3/4/7/8 im Einsatz (gelb), 5/0 Sprechwunsch/Notruf (rot), 6 nicht einsatzbereit (grau)
+const emdTone = (s: string | null) => (s === '0' || s === '5' ? 'bad' : s === '1' || s === '2' ? 'ok' : s === '6' || s == null ? '' : 'warn');
+const emdColor = (s: string | null) => ({ bad: '#f43f5e', ok: '#22c55e', warn: '#f59e0b', '': '#64748b' })[emdTone(s)];
+const emdOpen = ref<string | null>(null);
+// Sprechwünsche (Status 5) und Notrufe (Status 0) zuerst
+const emdSorted = computed(() =>
+    [...(st.value?.emd?.vehicles ?? [])].sort((a: any, b: any) => Number(!['0', '5'].includes(a.status)) - Number(!['0', '5'].includes(b.status)) || a.callsign.localeCompare(b.callsign, 'de')),
+);
+const emdAlerts = computed(() => (st.value?.emd?.vehicles ?? []).filter((v: any) => v.status === '0' || v.status === '5'));
 const focus = ref<{ x: number; y: number } | null>(null);
 function onMapSelect(id: string) {
     if (id.startsWith('d')) openDispatch(Number(id.slice(1)));
+    if (id.startsWith('e')) emdOpen.value = id.slice(1);
 }
 const ctxMenu = ref<{ x: number; y: number; cx: number; cy: number } | null>(null);
 function onMapContext(p: { x: number; y: number; clientX: number; clientY: number }) {
@@ -347,7 +372,46 @@ async function saveEdit() {
                 </section>
 
                 <section class="col">
-                    <h3>Einheiten <span class="faint">{{ st.units.filter((u: any) => u.members.length).length }} besetzt</span></h3>
+                    <!-- Emergency Dispatch: besetzte Fahrzeuge mit FMS-Status, Funk und Einsatz -->
+                    <template v-if="st.emd">
+                        <h3>Fahrzeuge <span class="faint">{{ st.emd.vehicles.length }} besetzt · Emergency Dispatch</span></h3>
+                        <div v-for="v in emdAlerts" :key="`a${v.callsign}`" class="emd-alert" :class="v.status === '0' ? 'bad' : 'warn'">
+                            <strong>{{ v.status === '0' ? 'NOTRUF' : 'Sprechwunsch' }}</strong> {{ v.callsign }}
+                            <span class="faint small">{{ v.crew.map((c: any) => c.name).join(', ') }}<template v-if="v.radioChannel"> · Kanal {{ v.radioChannel }}</template></span>
+                            <button v-if="v.position" class="btn sm ghost" @click="focus = { x: v.position.x, y: v.position.y }">Zeigen</button>
+                        </div>
+                        <p v-if="!st.emd.vehicles.length" class="faint small">Kein Fahrzeug besetzt.</p>
+                        <div v-for="v in emdSorted" :key="v.callsign" class="unit emd" :class="{ open: emdOpen === v.callsign }" @click="emdOpen = emdOpen === v.callsign ? null : v.callsign">
+                            <span class="fms" :class="emdTone(v.status)" :title="v.statusText ?? ''">{{ v.status ?? '–' }}</span>
+                            <div class="grow">
+                                <div class="row">
+                                    <strong>{{ v.callsign }}</strong>
+                                    <span v-if="v.statusText" class="faint small">{{ v.statusText }}</span>
+                                </div>
+                                <div class="small faint">
+                                    {{ [v.vehicleType, v.radioChannel ? `Funk ${v.radioMode ? v.radioMode + ' ' : ''}${v.radioChannel}` : '', v.dispatch ? `Einsatz ${v.dispatch}` : ''].filter(Boolean).join(' · ') }}
+                                </div>
+                                <div v-if="emdOpen === v.callsign" class="small">
+                                    <div v-for="c in v.crew" :key="c.source">{{ c.name }}</div>
+                                    <button v-if="v.position" class="btn sm ghost" @click.stop="focus = { x: v.position.x, y: v.position.y }">Auf Karte zeigen</button>
+                                </div>
+                                <div v-else class="small">{{ v.crew.map((c: any) => c.name).join(', ') }}</div>
+                            </div>
+                        </div>
+                        <template v-if="st.emd.control.length">
+                            <h3 class="mt">Leitstellen besetzt</h3>
+                            <div v-for="c in st.emd.control" :key="c.name" class="small">{{ c.name }}<span v-if="c.radioChannel" class="faint"> · Kanal {{ c.radioChannel }}</span></div>
+                        </template>
+                        <template v-if="st.emd.channels.length">
+                            <h3 class="mt">Funk</h3>
+                            <div v-for="ch in st.emd.channels" :key="ch.channel" class="chan">
+                                <span class="chip tiny">{{ ch.channel }}</span>
+                                <span class="small">{{ [...ch.control.map((n: string) => `Leitstelle ${n}`), ...ch.vehicles].join(', ') }}</span>
+                            </div>
+                        </template>
+                        <h3 class="mt">Einheiten (VantPad)</h3>
+                    </template>
+                    <h3 v-else>Einheiten <span class="faint">{{ st.units.filter((u: any) => u.members.length).length }} besetzt</span></h3>
                     <p v-if="!st.units.length" class="faint">
                         Noch keine Einheiten.
                         <a v-if="st.can.units" href="#" @click.prevent="tab = 'units'">Jetzt anlegen</a>
@@ -644,6 +708,54 @@ async function saveEdit() {
 </template>
 
 <style scoped>
+.unit.emd {
+    cursor: pointer;
+}
+.fms {
+    min-width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    background: #64748b;
+    color: #fff;
+}
+.fms.ok {
+    background: #16a34a;
+}
+.fms.warn {
+    background: #d97706;
+}
+.fms.bad {
+    background: #e11d48;
+    animation: fms-blink 1s steps(2) infinite;
+}
+@keyframes fms-blink {
+    50% {
+        opacity: 0.55;
+    }
+}
+.emd-alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #f59e0b;
+    margin-bottom: 6px;
+}
+.emd-alert.bad {
+    border-color: #e11d48;
+    background: rgba(225, 29, 72, 0.12);
+}
+.chan {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    margin-bottom: 4px;
+}
 .page {
     padding: var(--s5) var(--s6) var(--s7);
     position: relative;

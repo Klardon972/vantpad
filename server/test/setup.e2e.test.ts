@@ -79,11 +79,11 @@ describe.each([
 
     it('legt Tabellen an und ist wiederholbar', async () => {
         const a = await call('POST', '/api/setup/migrate');
-        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen']);
+        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern']);
         const b = await call('POST', '/api/setup/migrate');
         expect(b.body.applied).toEqual([]);
-        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen']);
-    });
+        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern']);
+    }, 120_000); // alle Migrationen zweimal; parallel zu den anderen Tests gegen dieselbe Datenbank
 
     it('erkennt das Framework', async () => {
         const r = await call('GET', '/api/setup/detect');

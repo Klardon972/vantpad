@@ -1215,6 +1215,16 @@ export const migrations: Migration[] = [
             `INSERT IGNORE INTO vp_settings (k, v) VALUES ('law_sync', JSON_OBJECT('enabled', TRUE, 'url', 'https://bundesgericht-vantage.pages.dev/data/laws.js', 'intervalHours', 6))`,
         ],
     },
+    {
+        id: 18,
+        name: 'dienstnummern',
+        up: [
+            // Dienstnummer je Mitarbeiter, in der Fraktion eindeutig (wird beim Einstellen festgelegt)
+            `ALTER TABLE vp_members ADD COLUMN IF NOT EXISTS service_no VARCHAR(20) NULL, ADD UNIQUE KEY IF NOT EXISTS uq_service_no (faction_id, service_no)`,
+            // Orte auf der Livemap: Art (Ort, Treffpunkt, Gefahr …) für Symbol und Filter
+            `ALTER TABLE vp_map_markers ADD COLUMN IF NOT EXISTS category VARCHAR(20) NULL`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

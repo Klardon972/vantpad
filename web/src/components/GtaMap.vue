@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * GTA-V-Karte mit Leaflet. Koordinaten sind Spielkoordinaten (x nach Osten, y nach Norden).
- * Das Kartenbild ist die Spiel-Minimap; die Ausdehnung ist anhand der Landebahnen und PLZ-Punkte kalibriert.
+ * Das Kartenbild ist die Spiel-Minimap. Ausdehnung an den 1700 PLZ-Punkten kalibriert (99 % liegen auf Land;
+ * die frühere Ausdehnung lag bis zu ~600 m daneben).
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -25,8 +26,8 @@ const props = defineProps<{ items: MapItem[]; focus?: { x: number; y: number; zo
 const emit = defineEmits<{ select: [id: string]; context: [pos: { x: number; y: number; clientX: number; clientY: number }] }>();
 
 const BOUNDS: L.LatLngBoundsExpression = [
-    [-4627.73, -3568.3],
-    [8218.3, 4995.72],
+    [-5140.2, -4230.8],
+    [8455.8, 4958.2],
 ];
 const el = ref<HTMLElement>();
 let map: L.Map | null = null;
@@ -45,7 +46,7 @@ function icon(it: MapItem) {
     if (it.kind === 'dispatch') {
         return L.divIcon({ className: '', html: `<div class="gm-d${it.pulse ? ' pulse' : ''}${it.selected ? ' sel' : ''}" style="--c:${it.color}"><b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
     }
-    return L.divIcon({ className: '', html: `<div class="gm-m" style="--c:${it.color}"><span></span><b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
+    return L.divIcon({ className: '', html: `<div class="gm-m${it.selected ? ' sel' : ''}" style="--c:${it.color}"><span></span><b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
 }
 
 function sync() {
@@ -94,6 +95,22 @@ onMounted(() => {
         [2000, 3000],
     ]);
     map.on('contextmenu', (e: L.LeafletMouseEvent) => emit('context', { x: e.latlng.lng, y: e.latlng.lat, clientX: e.originalEvent.clientX, clientY: e.originalEvent.clientY }));
+    // Im Tablet gibt es keinen Rechtsklick: lange gedrückt halten (0,6 s, ohne Verschieben) öffnet dasselbe Menü
+    let hold: number | undefined;
+    let start: L.Point | null = null;
+    map.on('mousedown', (e: L.LeafletMouseEvent) => {
+        if (e.originalEvent.button !== 0) return;
+        start = e.containerPoint;
+        clearTimeout(hold);
+        hold = window.setTimeout(() => {
+            start = null;
+            emit('context', { x: e.latlng.lng, y: e.latlng.lat, clientX: e.originalEvent.clientX, clientY: e.originalEvent.clientY });
+        }, 600);
+    });
+    map.on('mousemove', (e: L.LeafletMouseEvent) => {
+        if (start && e.containerPoint.distanceTo(start) > 6) clearTimeout(hold);
+    });
+    map.on('mouseup dragstart zoomstart', () => clearTimeout(hold));
     sync();
 });
 onUnmounted(() => {
@@ -107,7 +124,11 @@ watch(
         if (f && map) map.setView([f.y, f.x], f.zoom ?? -1);
     },
 );
-defineExpose({ invalidate: () => map?.invalidateSize() });
+defineExpose({
+    invalidate: () => map?.invalidateSize(),
+    /** Kartenmitte in Spielkoordinaten */
+    center: () => (map ? { x: map.getCenter().lng, y: map.getCenter().lat } : null),
+});
 </script>
 
 <template>
@@ -162,7 +183,8 @@ defineExpose({ invalidate: () => map?.invalidateSize() });
     transform-origin: 4px 15px;
 }
 .gm-p.sel,
-.gm-d.sel {
+.gm-d.sel,
+.gm-m.sel span {
     outline: 3px solid #fff;
     outline-offset: 2px;
 }

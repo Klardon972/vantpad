@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { actorKey, actorName, requirePerm, type Access } from '../core/access.js';
 import { authenticate } from '../core/auth.js';
 import { OPEN } from '../core/dispatch.js';
-import { FMS, emdUnitByIdentifier, getEmdState } from '../core/integrations.js';
+import { FMS, emdUnitByIdentifier, emdVehicles, getEmdState } from '../core/integrations.js';
 import { nearestPostal } from '../core/postals.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -48,6 +48,11 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
 
         // Emergency Dispatch: Funkrufname, Status und Funkkanal des besetzten Fahrzeugs
         const emd = emdUnitByIdentifier(ctx);
+        // Dienstnummern für die Beschriftung
+        const [sn] = factions.length
+            ? await pool.query<Row[]>('SELECT faction_id, identifier, service_no FROM vp_members WHERE service_no IS NOT NULL AND left_at IS NULL AND faction_id IN (?)', [factions.map((f) => f.id)])
+            : [[] as Row[]];
+        const serviceNo = new Map(sn.map((r) => [`${r.faction_id}:${r.identifier}`, String(r.service_no)]));
         const players = [];
         // Warum fehlen Spieler? Für einen klaren Hinweis statt einer leeren Karte
         const why = { total: ctx.fivem.players.size, offDuty: 0, hidden: 0, otherFaction: 0 };
@@ -78,6 +83,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
                 me: p.identifier === key,
                 postal: nearestPostal(p.x, p.y)?.code ?? null,
                 emd: emd.has(p.identifier) ? emdView(emd.get(p.identifier)!) : null,
+                serviceNo: serviceNo.get(`${f.id}:${p.identifier}`) ?? null,
             });
         }
 
@@ -106,6 +112,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
             description: r.description ?? null,
             color: r.color,
             icon: r.icon ?? null,
+            category: r.category ?? null,
             public: !!r.public,
             expiresAt: r.expires_at ?? null,
             creatorName: r.creator_name ?? null,
@@ -137,23 +144,8 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
 
         // Emergency-Dispatch-Fahrzeuge der sichtbaren Fraktionen (Funkrufname, Status, Einsatz, Besatzung)
         let emdUnits: unknown[] | null = null;
-        const st = getEmdState(ctx);
-        if (st && (access.superadmin || access.perms.has('dispatch.view'))) {
-            const jobs = new Set(factions.map((f) => f.job));
-            const groups = new Map<string, { callsign: string; job: string | null; status: string | null; statusText: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null; crew: string[]; position: { x: number; y: number } | null }>();
-            const bySource = new Map([...ctx.fivem.players.values()].map((p) => [p.source, p]));
-            for (const u of st.units) {
-                const p = bySource.get(u.source);
-                const job = u.job ?? p?.job ?? null;
-                if (!access.superadmin && (!job || !jobs.has(job))) continue;
-                const g = groups.get(u.callsign) ?? { ...emdView(u), job, crew: [], position: null };
-                if (p) {
-                    g.crew.push(p.name);
-                    if (!g.position && !p.hidden) g.position = { x: p.x, y: p.y };
-                }
-                groups.set(u.callsign, g);
-            }
-            emdUnits = [...groups.values()].sort((a, b) => a.callsign.localeCompare(b.callsign, 'de'));
+        if (getEmdState(ctx) && (access.superadmin || access.perms.has('dispatch.view'))) {
+            emdUnits = emdVehicles(ctx, access.superadmin ? null : new Set(factions.map((f) => f.job)));
         }
 
         return {
@@ -169,6 +161,102 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
             can: { markers: access.superadmin || access.perms.has('livemap.markers'), dispatch: access.superadmin || access.perms.has('dispatch.create') },
         };
     });
+
+    /** Mehr zu einer Person auf der Karte: Telefon, Rang, Dienstnummer, Einheit mit Besatzung. Nur sichtbare Spieler. */
+    app.get('/api/livemap/person/:identifier', async (req) => {
+        const { access, pool } = await auth(req);
+        const id = String((req.params as any).identifier);
+        const p = ctx.fivem.players.get(id);
+        const factions = await visibleFactions(access);
+        const f = p && factions.find((x) => x.job === p.job);
+        if (!p || !f || !p.onDuty || p.hidden) throw new HttpError(404, 'Diese Person ist gerade nicht auf der Karte.');
+        const citizen = await ctx.adapter?.getCitizen(id).catch(() => null);
+        const [rk] = await pool.query<Row[]>('SELECT label FROM vp_ranks WHERE faction_id = ? AND grade <= ? ORDER BY grade DESC LIMIT 1', [f.id, p.grade]);
+        const [m] = await pool.query<Row[]>('SELECT service_no, joined_at FROM vp_members WHERE faction_id = ? AND identifier = ? AND left_at IS NULL', [f.id, id]);
+        const [lb] = await pool.query<Row[]>(
+            'SELECT cl.name, cl.color FROM vp_member_labels ml JOIN vp_colleague_labels cl ON cl.id = ml.label_id WHERE cl.faction_id = ? AND ml.identifier = ? ORDER BY cl.sort, cl.name',
+            [f.id, id],
+        );
+        const unit = await ctx.dispatch.unitOf(id);
+        const emd = emdUnitByIdentifier(ctx).get(id);
+        const vehicle = emd ? emdVehicles(ctx, null).find((v) => v.callsign === emd.callsign) : null;
+        return {
+            identifier: id,
+            name: p.name,
+            faction: f,
+            rank: rk[0]?.label ?? null,
+            serviceNo: m[0]?.service_no ?? null,
+            phone: citizen?.phone ?? null,
+            labels: lb.map((l) => ({ name: String(l.name), color: String(l.color) })),
+            inVehicle: p.inVehicle,
+            postal: nearestPostal(p.x, p.y)?.code ?? null,
+            unit: unit ? await unitDetails(unit) : null,
+            emd: vehicle ? { ...vehicle, crew: await crewDetails(vehicle.crew) } : null,
+        };
+    });
+
+    /** Einheit mit allen Mitgliedern (Telefon, Rang, online) und aktuellen Einsätzen. */
+    app.get('/api/livemap/unit/:id', async (req) => {
+        const { access } = await auth(req);
+        if (!access.superadmin) requirePerm(access, 'dispatch.view');
+        const factions = await visibleFactions(access);
+        const id = Number((req.params as any).id);
+        for (const f of factions) {
+            const u = (await ctx.dispatch.units(f.id)).find((x) => x.id === id);
+            if (u) return await unitDetails(u);
+        }
+        throw new HttpError(404, 'Einheit nicht gefunden.');
+    });
+
+    /** Emergency-Dispatch-Fahrzeug mit Besatzung. */
+    app.get('/api/livemap/emd/:callsign', async (req) => {
+        const { access } = await auth(req);
+        if (!access.superadmin) requirePerm(access, 'dispatch.view');
+        const factions = await visibleFactions(access);
+        const cs = decodeURIComponent(String((req.params as any).callsign));
+        const v = emdVehicles(ctx, access.superadmin ? null : new Set(factions.map((f) => f.job))).find((x) => x.callsign === cs);
+        if (!v) throw new HttpError(404, 'Fahrzeug nicht gefunden.');
+        return { ...v, crew: await crewDetails(v.crew) };
+    });
+
+    async function crewDetails(crew: { identifier: string | null; name: string }[]) {
+        const out = [];
+        for (const c of crew) {
+            const ci = c.identifier ? await ctx.adapter?.getCitizen(c.identifier).catch(() => null) : null;
+            const p = c.identifier ? ctx.fivem.players.get(c.identifier) : undefined;
+            out.push({ identifier: c.identifier, name: c.name, phone: ci?.phone ?? null, rank: p ? await rankLabel(p.job, p.grade) : null });
+        }
+        return out;
+    }
+
+    async function rankLabel(job: string, grade: number) {
+        const [r] = await ctx
+            .requirePool()
+            .query<Row[]>('SELECT r.label FROM vp_ranks r JOIN vp_factions f ON f.id = r.faction_id WHERE f.job = ? AND r.grade <= ? ORDER BY r.grade DESC LIMIT 1', [job, grade]);
+        return r[0]?.label ? String(r[0].label) : null;
+    }
+
+    async function unitDetails(u: { id: number; factionId: number; name: string; initials: string; color: string; status: string; description: string | null; members: { identifier: string; name: string; online: boolean; onDuty: boolean }[]; assignments: { dispatchId: number; state: string }[]; position: { x: number; y: number } | null }) {
+        const members = [];
+        for (const m of u.members) {
+            const ci = await ctx.adapter?.getCitizen(m.identifier).catch(() => null);
+            const p = ctx.fivem.players.get(m.identifier);
+            members.push({ identifier: m.identifier, name: m.name, online: m.online, onDuty: m.onDuty, phone: ci?.phone ?? null, rank: p ? await rankLabel(p.job, p.grade) : null });
+        }
+        const ids = u.assignments.map((a) => a.dispatchId);
+        const [d] = ids.length ? await ctx.requirePool().query<Row[]>('SELECT id, message, status FROM vp_dispatches WHERE id IN (?)', [ids]) : [[] as Row[]];
+        return {
+            id: u.id,
+            name: u.name,
+            initials: u.initials,
+            color: u.color,
+            status: u.status,
+            description: u.description,
+            members,
+            position: u.position,
+            dispatches: u.assignments.map((a) => ({ id: a.dispatchId, state: a.state, message: d.find((x) => Number(x.id) === a.dispatchId)?.message ?? null })),
+        };
+    }
 
     function emdView(u: { callsign: string; status: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null }) {
         return {
@@ -202,6 +290,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
                 description: z.string().trim().max(500).nullable().optional(),
                 color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#f43f5e'),
                 icon: z.string().max(32).nullable().optional(),
+                category: z.enum(['place', 'meeting', 'danger', 'checkpoint', 'other']).nullable().optional(),
                 public: z.boolean().default(false),
                 hours: z.number().int().min(1).max(24 * 30).nullable().optional(),
             })
@@ -209,10 +298,37 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
         if (b.type === 'circle' && !b.radius) throw new HttpError(400, 'Bitte einen Radius angeben.');
         const expires = b.hours ? new Date(Date.now() + b.hours * 3600_000) : null;
         const [res] = await pool.query<any>(
-            'INSERT INTO vp_map_markers (faction_id, type, x, y, radius, name, description, color, icon, public, expires_at, creator, creator_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [access.faction?.id ?? null, b.type, b.x, b.y, b.type === 'circle' ? b.radius : null, b.name, b.description ?? null, b.color, b.icon ?? null, b.public, expires, key, name],
+            'INSERT INTO vp_map_markers (faction_id, type, x, y, radius, name, description, color, icon, category, public, expires_at, creator, creator_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [access.faction?.id ?? null, b.type, b.x, b.y, b.type === 'circle' ? b.radius : null, b.name, b.description ?? null, b.color, b.icon ?? null, b.category ?? null, b.public, expires, key, name],
         );
         return { id: Number(res.insertId) };
+    });
+
+    app.put('/api/livemap/markers/:id', async (req) => {
+        const { access, pool, key } = await auth(req);
+        const [r] = await pool.query<Row[]>('SELECT * FROM vp_map_markers WHERE id = ? AND deleted_at IS NULL', [Number((req.params as any).id)]);
+        if (!r[0]) throw new HttpError(404, 'Marker nicht gefunden.');
+        if (!canDeleteMarker(access, key, r[0])) throw new HttpError(403, 'Diesen Marker darfst du nicht bearbeiten.');
+        const b = z
+            .object({
+                name: z.string().trim().min(1, 'Bitte einen Namen angeben.').max(80),
+                description: z.string().trim().max(500).nullable().optional(),
+                color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+                category: z.enum(['place', 'meeting', 'danger', 'checkpoint', 'other']).nullable().optional(),
+                radius: z.number().int().min(5).max(3000).nullable().optional(),
+                public: z.boolean(),
+            })
+            .parse(req.body);
+        await pool.query('UPDATE vp_map_markers SET name = ?, description = ?, color = ?, category = ?, radius = ?, public = ? WHERE id = ?', [
+            b.name,
+            b.description || null,
+            b.color,
+            b.category ?? null,
+            r[0].type === 'circle' ? (b.radius ?? r[0].radius) : null,
+            b.public,
+            r[0].id,
+        ]);
+        return { ok: true };
     });
 
     app.delete('/api/livemap/markers/:id', async (req) => {

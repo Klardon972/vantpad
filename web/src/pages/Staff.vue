@@ -108,20 +108,44 @@ watch(() => [f.search, f.label, f.state], () => {
 const maxGrade = computed(() => Math.max(0, ...(col.value?.ranks ?? []).map((r: any) => r.grade)));
 const labelById = computed(() => new Map<number, any>((col.value?.labels ?? []).map((l: any) => [l.id, l])));
 
-const hire = reactive({ open: false, who: [] as Picked[], grade: 0, reason: '' });
+const hire = reactive({ open: false, who: [] as Picked[], grade: 0, reason: '', serviceNo: '', labels: [] as number[] });
+// Dienstnummer beim Tippen prüfen
+const sn = reactive({ checking: false, free: true, takenBy: '' as string | null, next: '' });
+let snTimer: number | undefined;
+watch(() => hire.serviceNo, (v) => {
+    clearTimeout(snTimer);
+    sn.takenBy = null;
+    if (!v.trim()) return (sn.free = true);
+    sn.checking = true;
+    snTimer = window.setTimeout(async () => {
+        try {
+            const r = await get(`/api/staff/service-no?no=${encodeURIComponent(v.trim())}`);
+            if (hire.serviceNo === v) Object.assign(sn, { free: r.free, takenBy: r.takenBy, next: r.next });
+        } catch (e: any) {
+            sn.free = false;
+            sn.takenBy = null;
+            error.value = e.message;
+        } finally {
+            sn.checking = false;
+        }
+    }, 250);
+});
 const hireRanks = computed(() => (col.value?.ranks ?? []).filter((r: any) => session.me?.account.superadmin || col.value?.myGrade == null || r.grade < col.value.myGrade));
 function openHire() {
     hire.who = [];
     hire.grade = hireRanks.value[0]?.grade ?? 0;
     hire.reason = '';
+    hire.serviceNo = col.value?.nextServiceNo ?? '';
+    hire.labels = [];
     hire.open = true;
 }
 async function doHire() {
     const r: any = { online: false };
-    const ok = await run(async () => Object.assign(r, await post('/api/staff/hire', { identifier: hire.who[0].id, grade: hire.grade, reason: hire.reason })));
+    const ok = await run(async () => Object.assign(r, await post('/api/staff/hire', { identifier: hire.who[0].id, grade: hire.grade, reason: hire.reason, serviceNo: hire.serviceNo.trim() || undefined, labelIds: hire.labels })));
     if (ok) {
         hire.open = false;
-        notice.value = r.online ? `${hire.who[0].label} wurde eingestellt – im Spiel sofort aktiv.` : `${hire.who[0].label} wurde eingestellt – wirkt beim nächsten Einloggen.`;
+        const dn = r.serviceNo ? ` (Dienstnummer ${r.serviceNo})` : '';
+        notice.value = r.online ? `${hire.who[0].label}${dn} wurde eingestellt – im Spiel sofort aktiv.` : `${hire.who[0].label}${dn} wurde eingestellt – wirkt beim nächsten Einloggen.`;
         await Promise.all([loadOverview(), loadColleagues()]);
     }
 }
@@ -276,6 +300,19 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                         <button class="btn sm" :disabled="!ov.me?.online" :title="ov.me?.online ? '' : 'Nur im Spiel möglich'" @click="joinRadio">Im Spiel beitreten</button>
                     </div>
                     <p v-else class="faint">Keine Funkfrequenz eingetragen.</p>
+                    <template v-if="ov.emdRadio">
+                        <p class="faint small">Emergency Dispatch – wer gerade auf welchem Kanal ist:</p>
+                        <p v-if="!ov.emdRadio.channels.length" class="faint small">Niemand im Funk.</p>
+                        <div v-for="ch in ov.emdRadio.channels" :key="ch.channel" class="chan">
+                            <span class="freq sm">{{ ch.channel }}</span>
+                            <div class="small">
+                                <div v-for="n in ch.control" :key="`c${n}`"><strong>Leitstelle</strong> {{ n }}</div>
+                                <div v-for="cs in ch.vehicles" :key="cs">
+                                    {{ cs }}<span class="faint"> · {{ ov.emdRadio.vehicles.find((v: any) => v.callsign === cs)?.crew.map((c: any) => c.name).join(', ') }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </section>
 
                 <section v-if="ov.me" class="panel card">
@@ -331,7 +368,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
         <!-- Kollegen -->
         <template v-if="col && tab === 'colleagues'">
             <div class="filters">
-                <input v-model="f.search" class="input search" placeholder="Name, Rang, Telefon…" />
+                <input v-model="f.search" class="input search" placeholder="Name, Rang, Telefon, Dienstnummer…" />
                 <select v-model.number="f.label" class="input">
                     <option :value="0">Alle Labels</option>
                     <option v-for="l in col.labels" :key="l.id" :value="l.id">{{ l.name }}</option>
@@ -345,6 +382,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
             <table class="table">
                 <thead>
                     <tr>
+                        <th>DN</th>
                         <th>Name</th>
                         <th>Rang</th>
                         <th>Status</th>
@@ -355,6 +393,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                 </thead>
                 <tbody>
                     <tr v-for="m in col.colleagues" :key="m.identifier" class="clickable" @click="$router.push(`/staff/${encodeURIComponent(m.identifier)}`)">
+                        <td class="muted dn">{{ m.serviceNo ?? '–' }}</td>
                         <td>
                             <strong>{{ m.name }}</strong>
                             <span v-if="m.num" class="faint small"> Stb-{{ m.num }}</span>
@@ -370,7 +409,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                         <td class="muted">{{ ago(m.joinedAt) }}</td>
                     </tr>
                     <tr v-if="!col.colleagues.length">
-                        <td colspan="6" class="faint">Keine Kollegen gefunden.</td>
+                        <td colspan="7" class="faint">Keine Kollegen gefunden.</td>
                     </tr>
                 </tbody>
             </table>
@@ -548,11 +587,28 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                         <option v-for="r in hireRanks" :key="r.grade" :value="r.grade">{{ r.label }}</option>
                     </select>
                 </label>
+                <label class="field">
+                    <span>Dienstnummer</span>
+                    <input v-model="hire.serviceNo" class="input" maxlength="20" placeholder="z. B. 042" :class="{ bad: !sn.free }" />
+                    <small v-if="sn.checking" class="faint">wird geprüft …</small>
+                    <small v-else-if="sn.takenBy" class="bad-text">Schon vergeben an {{ sn.takenBy }}.<template v-if="sn.next"> Frei wäre z. B. <a href="#" @click.prevent="hire.serviceNo = sn.next">{{ sn.next }}</a>.</template></small>
+                    <small v-else-if="hire.serviceNo.trim()" class="ok-text">frei</small>
+                    <small v-else class="faint">leer lassen = keine Dienstnummer</small>
+                </label>
+                <div v-if="can.labels && col?.labels.length" class="field">
+                    <span>Labels</span>
+                    <div class="pick">
+                        <label v-for="l in col.labels" :key="l.id" class="tog">
+                            <input v-model="hire.labels" type="checkbox" class="check" :value="l.id" />
+                            <span class="lbl" :style="{ '--c': l.color }">{{ l.name }}</span>
+                        </label>
+                    </div>
+                </div>
                 <label class="field"><span>Begründung</span><input v-model="hire.reason" class="input" maxlength="255" placeholder="z. B. Bewerbung angenommen" /></label>
                 <p class="faint small">Der Job wird direkt im Framework gesetzt. Ist die Person im Spiel, wirkt es sofort, sonst beim nächsten Einloggen.</p>
                 <div class="row-actions">
                     <button type="button" class="btn sm ghost" @click="hire.open = false">Abbrechen</button>
-                    <button class="btn sm primary" :disabled="!hire.who.length || hire.reason.trim().length < 3">Einstellen</button>
+                    <button class="btn sm primary" :disabled="!hire.who.length || hire.reason.trim().length < 3 || !sn.free || sn.checking">Einstellen</button>
                 </div>
             </form>
         </div>
@@ -614,6 +670,34 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
 </template>
 
 <style scoped>
+.chan {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    margin-top: 6px;
+}
+.freq.sm {
+    font-size: 14px;
+    min-width: 48px;
+}
+.dn {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.input.bad {
+    border-color: var(--bad, #e11d48);
+}
+.bad-text {
+    color: var(--bad, #e11d48);
+}
+.ok-text {
+    color: var(--ok, #16a34a);
+}
+.pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
 .page {
     padding: var(--s6) var(--s6) var(--s7);
     max-width: 1150px;

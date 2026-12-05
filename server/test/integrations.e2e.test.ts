@@ -104,7 +104,7 @@ describe('Anbindungen', () => {
                     { source: 3, callsign: 'Christoph 1/83-1', vehicleType: 'RTW', job: 'ambulance', status: 3, radioMode: 'TMO', radioChannel: 301, dispatch: 17, department: 'Rettungswache 1' },
                     { source: 9, callsign: 'Fremd 1', vehicleType: 'HLF', job: 'fire', status: 2 },
                 ],
-                control: [{ source: 4, Job: 'ambulance', funkkanal: 301, status: 'darkgreen' }],
+                control: [{ source: 4, job: 'ambulance', radioChannel: '301', status: 'darkgreen' }], // so wie die Resource sie umsetzt
             };
             const r = await call('POST', '/api/fivem/players', { players: [player(3, 'cccc3333', 'ambulance', 'Jonas Weber', 300, -600)], emd }, sv());
             expect(r.status).toBe(200);
@@ -113,7 +113,24 @@ describe('Anbindungen', () => {
             const jonas = map.body.players.find((p: any) => p.identifier === 'char1:cccc3333');
             expect(jonas.emd).toMatchObject({ callsign: 'Christoph 1/83-1', status: '3', statusText: 'Einsatz übernommen', radioChannel: '301', dispatch: '17' });
             const unit = map.body.emdUnits.find((u: any) => u.callsign === 'Christoph 1/83-1');
-            expect(unit).toMatchObject({ crew: ['Jonas Weber'], position: { x: 300, y: -600 }, vehicleType: 'RTW' });
+            expect(unit).toMatchObject({ crew: [{ identifier: 'char1:cccc3333', name: 'Jonas Weber', source: 3 }], position: { x: 300, y: -600 }, vehicleType: 'RTW' });
+            // Leitstelle des Rettungsdienstes: Fahrzeuge, besetzte Leitstelle, Funkkanäle
+            const facs = (await as('GET', '/api/dispatch/targets')).body;
+            const amb = (Array.isArray(facs) ? facs : facs.factions ?? facs.targets).find((f: any) => f.job === 'ambulance');
+            const ds = await as('GET', `/api/dispatch/state?faction=${amb.id}`);
+            expect(ds.status).toBe(200);
+            expect(ds.body.emd.vehicles.map((v: any) => v.callsign)).toEqual(['Christoph 1/83-1']); // fremde Fahrzeuge (Feuerwehr) nicht
+            expect(ds.body.emd.channels).toEqual([{ channel: '301', vehicles: ['Christoph 1/83-1'], control: ['Spieler 4'] }]);
+            expect(ds.body.emd.fms['5']).toBe('Sprechwunsch');
+            // Livemap: Fahrzeug mit Besatzung und Telefonnummer; Person mit Einheit und Telefon
+            const ev = await as('GET', `/api/livemap/emd/${encodeURIComponent('Christoph 1/83-1')}`);
+            expect(ev.status).toBe(200);
+            expect(ev.body.crew).toEqual([{ identifier: 'char1:cccc3333', name: 'Jonas Weber', phone: '555-0103', rank: expect.any(String) }]);
+            expect((await as('GET', '/api/livemap/emd/Unbekannt')).status).toBe(404);
+            const pi = await as('GET', `/api/livemap/person/${encodeURIComponent('char1:cccc3333')}`);
+            expect(pi.status).toBe(200);
+            expect(pi.body).toMatchObject({ name: 'Jonas Weber', phone: '555-0103', emd: { callsign: 'Christoph 1/83-1' } });
+            expect((await as('GET', `/api/livemap/person/${encodeURIComponent('char1:eeee5555')}`)).status).toBe(404); // nicht auf der Karte
             // ohne Emergency Dispatch: keine Fahrzeugliste
             await call('POST', '/api/fivem/players', { players: [player(3, 'cccc3333', 'ambulance', 'Jonas Weber', 300, -600)] }, sv());
             expect((await as('GET', '/api/livemap')).body.emdUnits).toBeNull();
@@ -142,6 +159,26 @@ describe('Anbindungen', () => {
             expect(r.body.plates.LS4021).toEqual({ reason: 'Fahrerflucht', kind: 'vehicle' });
             expect(r.body.plates.KRA77).toEqual({ reason: 'Haftbefehl', kind: 'person', name: 'Tim Krause' });
             expect((await call('GET', '/api/fivem/wanted-plates')).status).toBe(401);
+        });
+
+        it('Livemap: Orte mit Art eintragen und bearbeiten; Einheit zeigt Besatzung mit Telefon', async () => {
+            const m = await as('POST', '/api/livemap/markers', { type: 'dot', category: 'meeting', x: 10, y: 20, name: 'Treffpunkt Bank', color: '#22c55e', public: true });
+            expect(m.status).toBe(200);
+            expect((await as('POST', '/api/livemap/markers', { type: 'dot', category: 'quatsch', x: 0, y: 0, name: 'x' })).status).toBe(400);
+            let mk = (await as('GET', '/api/livemap')).body.markers.find((x: any) => x.id === m.body.id);
+            expect(mk).toMatchObject({ name: 'Treffpunkt Bank', category: 'meeting', public: true });
+            expect((await as('PUT', `/api/livemap/markers/${m.body.id}`, { name: 'Treffpunkt Pillbox', description: 'Hintereingang', color: '#3b82f6', category: 'place', public: false })).status).toBe(200);
+            mk = (await as('GET', '/api/livemap')).body.markers.find((x: any) => x.id === m.body.id);
+            expect(mk).toMatchObject({ name: 'Treffpunkt Pillbox', description: 'Hintereingang', category: 'place', public: false, color: '#3b82f6' });
+            // Einheit mit Besatzung
+            const pol = (await as('GET', '/api/factions')).body.factions?.find?.((f: any) => f.job === 'police') ?? (await as('GET', '/api/factions')).body.find((f: any) => f.job === 'police');
+            const u = await as('POST', `/api/dispatch/units?faction=${pol.id}`, { name: 'Adler 1', initials: 'A1', color: '#2563eb' });
+            expect(u.status).toBe(200);
+            const uid = u.body.id ?? u.body.unit?.id;
+            expect((await as('POST', `/api/dispatch/units/${uid}/members?faction=${pol.id}`, { identifier: 'char1:aaaa1111', action: 'add' })).status).toBe(200);
+            const ud = await as('GET', `/api/livemap/unit/${uid}`);
+            expect(ud.status).toBe(200);
+            expect(ud.body).toMatchObject({ name: 'Adler 1', members: [{ identifier: 'char1:aaaa1111', name: 'Konstantin Berger', phone: '7123456' }] });
         });
     });
 });

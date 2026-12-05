@@ -78,6 +78,75 @@ export function emdUnitByIdentifier(ctx: AppContext): Map<string, EmdUnit> {
     return out;
 }
 
+export interface EmdVehicle {
+    callsign: string;
+    job: string | null;
+    status: string | null;
+    statusText: string | null;
+    vehicleType: string | null;
+    radioMode: string | null;
+    radioChannel: string | null;
+    dispatch: string | null;
+    department: string | null;
+    crew: { identifier: string | null; name: string; source: number }[];
+    position: { x: number; y: number } | null;
+}
+
+/**
+ * Besetzte Emergency-Dispatch-Fahrzeuge, nach Funkrufname gruppiert (Besatzung, Position des ersten georteten Insassen).
+ * `jobs` = nur diese Jobs (null = alle). Leer, wenn Emergency Dispatch gerade nichts meldet.
+ */
+export function emdVehicles(ctx: AppContext, jobs: Set<string> | null): EmdVehicle[] {
+    const st = getEmdState(ctx);
+    if (!st) return [];
+    const bySource = new Map([...ctx.fivem.players.values()].map((p) => [p.source, p]));
+    const groups = new Map<string, EmdVehicle>();
+    for (const u of st.units) {
+        const p = bySource.get(u.source);
+        const job = u.job ?? p?.job ?? null;
+        if (jobs && (!job || !jobs.has(job))) continue;
+        const g = groups.get(u.callsign) ?? {
+            callsign: u.callsign,
+            job,
+            status: u.status,
+            statusText: u.status != null ? (FMS[u.status] ?? null) : null,
+            vehicleType: u.vehicleType,
+            radioMode: u.radioMode,
+            radioChannel: u.radioChannel,
+            dispatch: u.dispatch,
+            department: u.department,
+            crew: [],
+            position: null,
+        };
+        g.crew.push({ identifier: p?.identifier ?? null, name: p?.name ?? `Spieler ${u.source}`, source: u.source });
+        if (p && !g.position && !p.hidden) g.position = { x: p.x, y: p.y };
+        groups.set(u.callsign, g);
+    }
+    return [...groups.values()].sort((a, b) => a.callsign.localeCompare(b.callsign, 'de'));
+}
+
+/** Besetzte Emergency-Dispatch-Leitstellen (Disponenten mit Funkkanal). */
+export function emdControl(ctx: AppContext, jobs: Set<string> | null) {
+    const st = getEmdState(ctx);
+    if (!st) return [];
+    const bySource = new Map([...ctx.fivem.players.values()].map((p) => [p.source, p]));
+    return st.control
+        .map((c) => {
+            const p = bySource.get(c.source);
+            return { job: c.job ?? p?.job ?? null, name: p?.name ?? `Spieler ${c.source}`, identifier: p?.identifier ?? null, radioChannel: c.radioChannel, status: c.status };
+        })
+        .filter((c) => !jobs || (c.job != null && jobs.has(c.job)));
+}
+
+/** Funkkanäle im Einsatz: welche Fahrzeuge und Leitstellen auf welchem Kanal sind. */
+export function emdChannels(vehicles: EmdVehicle[], control: ReturnType<typeof emdControl>) {
+    const ch = new Map<string, { channel: string; vehicles: string[]; control: string[] }>();
+    const get = (k: string) => ch.get(k) ?? ch.set(k, { channel: k, vehicles: [], control: [] }).get(k)!;
+    for (const v of vehicles) if (v.radioChannel) get(v.radioChannel).vehicles.push(v.callsign);
+    for (const c of control) if (c.radioChannel) get(c.radioChannel).control.push(c.name);
+    return [...ch.values()].sort((a, b) => a.channel.localeCompare(b.channel, 'de', { numeric: true }));
+}
+
 /** Sperrzonen aus dem Spiel abgleichen: Liste ersetzt den bisherigen Stand (Marker `sperrzone:<id>`). */
 export async function syncZones(ctx: AppContext, zones: { id: string; x: number; y: number; radius: number; reason: string; job?: string | null }[], full: boolean) {
     const pool = ctx.requirePool();

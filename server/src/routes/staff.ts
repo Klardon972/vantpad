@@ -9,6 +9,7 @@ import { citizenNumber, ensureCitizenNumbers } from '../core/numbers.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Pool, Row } from '../db/pool.js';
 import type { Citizen } from '../framework/types.js';
+import { emdChannels, emdControl, emdVehicles, getEmdState } from '../core/integrations.js';
 
 /**
  * Personal: Übersicht mit Tagesmeldung und Funkfrequenz, Kollegenliste und -profil, Abwesenheiten (Selbstverwaltung),
@@ -155,6 +156,31 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         return rows.map((r) => ({ id: Number(r.id), name: String(r.name), color: String(r.color), members: Number(r.members) }));
     }
 
+    /** Dienstnummer: Ziffern, Buchstaben, Bindestrich, Punkt, Schrägstrich; in der Fraktion eindeutig. */
+    const serviceNo = z
+        .string()
+        .trim()
+        .max(20)
+        .regex(/^[0-9A-Za-zÄÖÜäöü\-./ ]*$/, 'Die Dienstnummer darf nur Buchstaben, Ziffern und - . / enthalten.');
+
+    async function serviceNoOwner(pool: Pool, fid: number, no: string) {
+        const [r] = await pool.query<Row[]>('SELECT identifier FROM vp_members WHERE faction_id = ? AND service_no = ? AND left_at IS NULL', [fid, no]);
+        return r[0] ? String(r[0].identifier) : null;
+    }
+
+    /** Vorschlag: nächste freie Nummer nach der höchsten rein numerischen. */
+    async function nextServiceNo(pool: Pool, fid: number) {
+        const [r] = await pool.query<Row[]>("SELECT MAX(CAST(service_no AS UNSIGNED)) AS n FROM vp_members WHERE faction_id = ? AND service_no REGEXP '^[0-9]+$'", [fid]);
+        const n = Number(r[0]?.n ?? 0) + 1;
+        return String(n).padStart(3, '0');
+    }
+
+    /** Ehemalige mit derselben Nummer geben sie frei, damit sie neu vergeben werden kann. */
+    async function setServiceNo(pool: Pool, fid: number, identifier: string, no: string | null) {
+        if (no) await pool.query('UPDATE vp_members SET service_no = NULL WHERE faction_id = ? AND service_no = ? AND left_at IS NOT NULL', [fid, no]);
+        await pool.query('UPDATE vp_members SET service_no = ? WHERE faction_id = ? AND identifier = ?', [no, fid, identifier]);
+    }
+
     function permsOf(c: Ctx) {
         return {
             motd: can(c, 'staff.motd'),
@@ -200,6 +226,15 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
                 ? { identifier: c.access.identifier, online: ctx.fivem.players.has(c.access.identifier), absenceFrom: day(mine?.absence_from), absenceTo: day(mine?.absence_to), absenceReason: mine?.absence_reason ?? null }
                 : null,
             can: permsOf(c),
+            // Emergency Dispatch: wer gerade auf welchem Funkkanal ist (null = Emergency Dispatch meldet nichts)
+            emdRadio: getEmdState(ctx)
+                ? (() => {
+                      const jobs = new Set([c.faction.job]);
+                      const vehicles = emdVehicles(ctx, jobs);
+                      const control = emdControl(ctx, jobs);
+                      return { channels: emdChannels(vehicles, control), vehicles, control };
+                  })()
+                : null,
         };
     });
 
@@ -243,8 +278,9 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
             .parse(req.query);
         const members = await ctx.requireAdapter().listMembers(c.faction.job);
         const { props, labels } = await propsOf(c.pool, c.faction.id, members.map((m) => m.identifier));
-        const [joined] = await c.pool.query<Row[]>('SELECT identifier, joined_at FROM vp_members WHERE faction_id = ? AND left_at IS NULL', [c.faction.id]);
+        const [joined] = await c.pool.query<Row[]>('SELECT identifier, joined_at, service_no FROM vp_members WHERE faction_id = ? AND left_at IS NULL', [c.faction.id]);
         const joinedAt = new Map(joined.map((j) => [String(j.identifier), j.joined_at]));
+        const serviceNos = new Map(joined.filter((j) => j.service_no).map((j) => [String(j.identifier), String(j.service_no)]));
         const nums = await ensureCitizenNumbers(c.pool, members.map((m) => m.identifier));
         const r = await ranks(c.pool, c.faction.id);
         const notes = can(c, 'staff.notes');
@@ -256,6 +292,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
                 return {
                     identifier: m.identifier,
                     num: nums.get(m.identifier) ?? null,
+                    serviceNo: serviceNos.get(m.identifier) ?? null,
                     name: displayName(m, p),
                     firstname: m.firstname,
                     lastname: m.lastname,
@@ -276,12 +313,12 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
                     note: notes ? (p?.note ?? null) : undefined,
                 };
             })
-            .filter((m) => !t || `${m.name} ${m.rank} ${m.phone ?? ''}`.toLowerCase().includes(t))
+            .filter((m) => !t || `${m.name} ${m.rank} ${m.phone ?? ''} ${m.serviceNo ?? ''}`.toLowerCase().includes(t))
             .filter((m) => !q.label || m.labels.includes(q.label))
             .filter((m) => q.absent === undefined || m.absent === (q.absent === '1'))
             .filter((m) => q.online === undefined || m.online === (q.online === '1'))
             .sort((a, b) => b.grade - a.grade || a.lastname.localeCompare(b.lastname));
-        return { colleagues: out, labels: await labelList(c.pool, c.faction.id), ranks: r.list, can: permsOf(c), myGrade: Number.isFinite(c.grade) ? c.grade : null };
+        return { colleagues: out, labels: await labelList(c.pool, c.faction.id), ranks: r.list, can: permsOf(c), myGrade: Number.isFinite(c.grade) ? c.grade : null, nextServiceNo: await nextServiceNo(c.pool, c.faction.id) };
     });
 
     app.get('/api/staff/colleagues/:identifier', async (req) => {
@@ -290,7 +327,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         const t = await target(c, id, true);
         const { props, labels } = await propsOf(c.pool, c.faction.id, [id]);
         const p = props.get(id);
-        const [m] = await c.pool.query<Row[]>('SELECT joined_at, left_at, grade FROM vp_members WHERE faction_id = ? AND identifier = ?', [c.faction.id, id]);
+        const [m] = await c.pool.query<Row[]>('SELECT joined_at, left_at, grade, service_no FROM vp_members WHERE faction_id = ? AND identifier = ?', [c.faction.id, id]);
         const r = await ranks(c.pool, c.faction.id);
         const pl = ctx.fivem.players.get(id);
         const grade = t.current ? t.grade : Number(m[0]?.grade ?? 0);
@@ -317,6 +354,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         return {
             identifier: id,
             num: await citizenNumber(c.pool, id),
+            serviceNo: m[0]?.service_no ?? null,
             name: displayName(t.citizen, p, id),
             firstname: t.citizen?.firstname ?? '',
             lastname: t.citizen?.lastname ?? '',
@@ -426,6 +464,37 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         return { ok: true };
     });
 
+    /** Ist die Dienstnummer frei? (für die Prüfung schon beim Tippen) */
+    app.get('/api/staff/service-no', async (req) => {
+        const c = await auth(req);
+        const q = z.object({ no: serviceNo, except: z.string().max(64).optional() }).parse(req.query);
+        if (!q.no) return { free: false, next: await nextServiceNo(c.pool, c.faction.id) };
+        const owner = await serviceNoOwner(c.pool, c.faction.id, q.no);
+        let takenBy: string | null = null;
+        if (owner && owner !== q.except) {
+            const ci = await ctx.requireAdapter().getCitizen(owner).catch(() => null);
+            takenBy = ci ? `${ci.firstname} ${ci.lastname}` : owner;
+        }
+        return { free: !takenBy, takenBy, next: await nextServiceNo(c.pool, c.faction.id) };
+    });
+
+    app.put('/api/staff/colleagues/:identifier/service-no', async (req) => {
+        const c = await auth(req);
+        need(c, 'staff.labels');
+        const id = String((req.params as any).identifier);
+        const t = await target(c, id);
+        if (!t.self || !c.access.superadmin) requireLower(c, t);
+        const b = z.object({ serviceNo, reason }).parse(req.body);
+        const no = b.serviceNo || null;
+        if (no) {
+            const owner = await serviceNoOwner(c.pool, c.faction.id, no);
+            if (owner && owner !== id) throw new HttpError(409, `Die Dienstnummer ${no} ist schon vergeben.`);
+        }
+        await setServiceNo(c.pool, c.faction.id, id, no);
+        await history(c, id, 'name', { text: no ? `Dienstnummer ${no}` : 'Dienstnummer entfernt', reason: b.reason });
+        return { ok: true, serviceNo: no };
+    });
+
     // ------------------------------------------------------------------ Einstellen, Befördern, Entlassen
 
     async function applyJob(c: Ctx, id: string, job: string, grade: number) {
@@ -456,8 +525,14 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
     app.post('/api/staff/hire', async (req) => {
         const c = await auth(req);
         need(c, 'staff.hire');
-        const b = z.object({ identifier: z.string().min(1).max(64), grade: z.number().int(), reason }).parse(req.body);
+        const b = z.object({ identifier: z.string().min(1).max(64), grade: z.number().int(), reason, serviceNo: serviceNo.optional(), labelIds: z.array(z.number().int()).max(30).optional() }).parse(req.body);
         const r = await checkGrade(c, b.grade);
+        if (b.labelIds?.length && !can(c, 'staff.labels')) throw new HttpError(403, 'Für Labels fehlt dir die Berechtigung.');
+        const no = b.serviceNo || null;
+        if (no) {
+            const owner = await serviceNoOwner(c.pool, c.faction.id, no);
+            if (owner && owner !== b.identifier) throw new HttpError(409, `Die Dienstnummer ${no} ist schon vergeben.`);
+        }
         const citizen = await ctx.requireAdapter().getCitizen(b.identifier);
         if (!citizen) throw new HttpError(404, 'Charakter nicht gefunden.');
         const job = ctx.fivem.players.get(b.identifier)?.job ?? citizen.job;
@@ -469,10 +544,16 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
             'INSERT INTO vp_members (faction_id, identifier, grade) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE grade = VALUES(grade), left_at = NULL, joined_at = CURRENT_TIMESTAMP',
             [c.faction.id, b.identifier, b.grade],
         );
-        await history(c, b.identifier, 'hired', { newGrade: b.grade, reason: b.reason });
-        await audit(c.pool, { actor: c.key, actorType: 'user', action: 'staff.hired', targetType: 'citizen', targetId: b.identifier, factionId: c.faction.id, data: { grade: b.grade, reason: b.reason } });
-        await tell(c, b.identifier, `Eingestellt bei ${c.faction.label}`, `Rang: ${r.label(b.grade)}`);
-        return { ok: true, online };
+        if (no) await setServiceNo(c.pool, c.faction.id, b.identifier, no);
+        if (b.labelIds?.length) {
+            const all = await labelList(c.pool, c.faction.id);
+            const valid = b.labelIds.filter((x) => all.some((l) => l.id === x));
+            if (valid.length) await c.pool.query('INSERT IGNORE INTO vp_member_labels (label_id, identifier) VALUES ?', [valid.map((l) => [l, b.identifier])]);
+        }
+        await history(c, b.identifier, 'hired', { newGrade: b.grade, reason: b.reason, text: no ? `Dienstnummer ${no}` : null });
+        await audit(c.pool, { actor: c.key, actorType: 'user', action: 'staff.hired', targetType: 'citizen', targetId: b.identifier, factionId: c.faction.id, data: { grade: b.grade, reason: b.reason, serviceNo: no } });
+        await tell(c, b.identifier, `Eingestellt bei ${c.faction.label}`, `Rang: ${r.label(b.grade)}${no ? ` · Dienstnummer ${no}` : ''}`);
+        return { ok: true, online, serviceNo: no };
     });
 
     app.post('/api/staff/colleagues/:identifier/grade', async (req) => {
@@ -503,7 +584,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         const jobs = await ctx.requireAdapter().listJobs();
         const none = jobs.find((j) => /^(unemployed|arbeitslos|civ|civilian|none)$/i.test(j.name));
         const online = await applyJob(c, id, none?.name ?? 'unemployed', none?.grades[0]?.grade ?? 0);
-        await c.pool.query('UPDATE vp_members SET left_at = CURRENT_TIMESTAMP WHERE faction_id = ? AND identifier = ?', [c.faction.id, id]);
+        await c.pool.query('UPDATE vp_members SET left_at = CURRENT_TIMESTAMP, service_no = NULL WHERE faction_id = ? AND identifier = ?', [c.faction.id, id]);
         await history(c, id, 'left', { oldGrade: t.grade, reason: b.reason });
         await audit(c.pool, { actor: c.key, actorType: 'user', action: 'staff.fired', targetType: 'citizen', targetId: id, factionId: c.faction.id, data: { grade: t.grade, reason: b.reason } });
         await tell(c, id, `Entlassen bei ${c.faction.label}`, b.reason);

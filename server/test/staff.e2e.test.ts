@@ -214,4 +214,44 @@ describe('Personal', () => {
         const dash = (await as('chief')('GET', '/api/dashboard')).body;
         expect(dash.staffChanges.every((c: any) => ['hired', 'left', 'promoted', 'demoted'].includes(c.kind))).toBe(true);
     });
+
+    it('Dienstnummer: beim Einstellen festlegen, Prüfung auf doppelt, ändern, beim Entlassen frei; Labels gleich mit', async () => {
+        const chief = as('chief');
+        // Lena bekommt 007
+        expect((await chief('PUT', `/api/staff/colleagues/${LENA}/service-no`, { serviceNo: '007', reason: 'Neue Nummer' })).status).toBe(200);
+        expect((await chief('GET', `/api/staff/colleagues/${LENA}`)).body.serviceNo).toBe('007');
+        // Prüfung: vergeben, frei, ungültig
+        const taken = (await chief('GET', '/api/staff/service-no?no=007')).body;
+        expect(taken).toMatchObject({ free: false, takenBy: 'Lena Hoffmann', next: '008' });
+        expect((await chief('GET', `/api/staff/service-no?no=007&except=${LENA}`)).body.free).toBe(true);
+        expect((await chief('GET', '/api/staff/service-no?no=042')).body).toMatchObject({ free: true, takenBy: null });
+        expect((await chief('GET', '/api/staff/service-no?no=1;DROP')).status).toBe(400);
+        // Einstellen mit vergebener Nummer → 409, nichts passiert
+        const sek = (await chief('GET', '/api/staff/colleagues')).body.labels.find((l: any) => l.name === 'SEK').id;
+        expect((await chief('GET', '/api/staff/colleagues')).body.nextServiceNo).toBe('008');
+        const dup = await chief('POST', '/api/staff/hire', { identifier: TIM, grade: 0, reason: 'Wiedereinstellung', serviceNo: '007' });
+        expect(dup.status).toBe(409);
+        expect(dup.body.error).toContain('007');
+        const [u0] = await ctx.pool.query('SELECT job FROM users WHERE identifier = ?', [TIM]);
+        expect(u0[0].job).toBe('unemployed');
+        // Lena (ohne staff.hire) darf nicht, Labels ohne Recht auch nicht
+        expect((await as('lena')('POST', '/api/staff/hire', { identifier: TIM, grade: 0, reason: 'Wiedereinstellung', serviceNo: '042' })).status).toBe(403);
+        // Einstellen mit freier Nummer und Label
+        const r = await chief('POST', '/api/staff/hire', { identifier: TIM, grade: 0, reason: 'Wiedereinstellung', serviceNo: '042', labelIds: [sek, 99999] });
+        expect(r.status).toBe(200);
+        expect(r.body.serviceNo).toBe('042');
+        const tim = (await chief('GET', `/api/staff/colleagues/${TIM}`)).body;
+        expect(tim).toMatchObject({ serviceNo: '042', labels: [sek] });
+        const list = (await chief('GET', '/api/staff/colleagues?search=042')).body.colleagues;
+        expect(list.map((c: any) => c.name)).toEqual(['Tim Krause']);
+        // Ändern auf vergebene Nummer → 409; Lena darf Tim nicht ändern (gleicher Rang/kein Recht)
+        expect((await chief('PUT', `/api/staff/colleagues/${TIM}/service-no`, { serviceNo: '007', reason: 'Tausch' })).status).toBe(409);
+        expect((await chief('PUT', `/api/staff/colleagues/${TIM}/service-no`, { serviceNo: '043', reason: 'Tausch' })).status).toBe(200);
+        // Entlassen gibt die Nummer frei
+        expect((await chief('POST', `/api/staff/colleagues/${LENA}/fire`, { reason: 'Wechsel zur Feuerwehr' })).status).toBe(200);
+        expect((await chief('GET', '/api/staff/service-no?no=007')).body.free).toBe(true);
+        expect((await chief('PUT', `/api/staff/colleagues/${TIM}/service-no`, { serviceNo: '007', reason: 'Übernahme' })).status).toBe(200);
+        const a = (await chief('GET', `/api/staff/activity?user=${TIM}`)).body.items;
+        expect(a[0]).toMatchObject({ kind: 'name', text: 'Dienstnummer 007', reason: 'Übernahme' });
+    });
 });

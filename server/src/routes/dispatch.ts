@@ -5,6 +5,7 @@ import { audit } from '../core/audit.js';
 import { authenticate } from '../core/auth.js';
 import { CLOSED, DISPATCH_STATUS, MODES, OPEN, UNIT_STATUS, type Actor, type UnitView } from '../core/dispatch.js';
 import { postalByCode, postals } from '../core/postals.js';
+import { FMS, emdChannels, emdControl, emdVehicles, getEmdState } from '../core/integrations.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 
@@ -146,7 +147,16 @@ export function dispatchRoutes(app: FastifyInstance, ctx: AppContext) {
                 // Position für die Karte (ausgeblendete Spieler ohne Ortung nicht zeigen)
                 position: p.hidden ? null : { x: p.x, y: p.y, heading: p.heading, inVehicle: p.inVehicle },
             }));
+        // Emergency Dispatch: besetzte Fahrzeuge, Leitstellen und Funkkanäle dieser Fraktion
+        let emd: unknown = null;
+        if (getEmdState(ctx) && job) {
+            const jobs = new Set([job]);
+            const vehicles = emdVehicles(ctx, jobs);
+            const control = emdControl(ctx, jobs);
+            emd = { vehicles, control, channels: emdChannels(vehicles, control), fms: FMS };
+        }
         return {
+            emd,
             faction: factions.find((f) => f.id === fid),
             factions: access.superadmin ? factions : undefined,
             settings,
