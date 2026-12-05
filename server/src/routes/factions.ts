@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { canManageFaction, parseFaction, requirePerm, requireSuperadmin } from '../core/access.js';
 import { audit } from '../core/audit.js';
 import { authenticate, clearSuperuserGroupCache, superuserGroups } from '../core/auth.js';
-import { buildSuggestions, decideProposal, importFaction, syncWithFramework } from '../core/factions.js';
-import { MODULES, PERMISSION_IDS, PERMISSIONS } from '../core/permissions.js';
+import { buildSuggestions, decideProposal, grantModulePermissions, importFaction, syncWithFramework } from '../core/factions.js';
+import { MODULES, PERMISSION_IDS, PERMISSIONS, type ModuleId } from '../core/permissions.js';
 import { getTemplate, TEMPLATES } from '../core/templates.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -81,7 +81,17 @@ export function factionRoutes(app: FastifyInstance, ctx: AppContext) {
             vals.push(k === 'modules' ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v);
         }
         if (!sets.length) return { ok: true };
+        const [before] = await pool.query<Row[]>('SELECT modules FROM vp_factions WHERE id = ?', [id]);
         await pool.query(`UPDATE vp_factions SET ${sets.join(', ')} WHERE id = ?`, [...vals, id]);
+        // Neu eingeschaltete Module: Ränge bekommen die vorgeschlagenen Rechte dafür, sonst bleibt das Modul für alle unsichtbar
+        if (body.modules && before[0]) {
+            const m0 = before[0].modules;
+            const old = new Set<string>(typeof m0 === 'string' ? JSON.parse(m0) : (m0 ?? []));
+            const added = body.modules.filter((m) => !old.has(m));
+            if (added.length) {
+                await grantModulePermissions(pool, id, added as ModuleId[]);
+            }
+        }
         ctx.timeclock.invalidateFactions();
         await audit(pool, { actor: actorOf(session), actorType: 'user', action: 'faction.settings_changed', targetType: 'faction', targetId: id, factionId: id, data: body });
         return { ok: true };

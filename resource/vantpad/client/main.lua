@@ -20,12 +20,23 @@ local function loadWithTimeout(request, isLoaded, ms)
     return true
 end
 
+local animStarted = false
+
 local function removeProp()
-    propToken = propToken + 1
+    propToken = propToken + 1 -- beendet auch die Überwachungsschleife in holdTablet
     local ped = PlayerPedId()
-    if prop and DoesEntityExist(prop) then DeleteEntity(prop) end
+    if prop and DoesEntityExist(prop) then
+        DetachEntity(prop, true, false)
+        DeleteEntity(prop)
+    end
     prop = nil
-    if IsEntityPlayingAnim(ped, ANIM_DICT, ANIM_NAME, 3) then StopAnimTask(ped, ANIM_DICT, ANIM_NAME, 1.0) end
+    -- Animation immer beenden (die Prüfung mit IsEntityPlayingAnim war unzuverlässig, die Animation lief weiter)
+    if animStarted then
+        animStarted = false
+        StopAnimTask(ped, ANIM_DICT, ANIM_NAME, 2.0)
+        ClearPedSecondaryTask(ped)
+        RemoveAnimDict(ANIM_DICT)
+    end
 end
 
 local function holdTablet()
@@ -51,10 +62,14 @@ local function holdTablet()
             AttachEntityToEntity(prop, ped, GetPedBoneIndex(ped, 60309), 0.03, 0.002, -0.0, 10.0, 160.0, 0.0, true, false, false, false, 2, true)
             SetModelAsNoLongerNeeded(model)
         end
-        if okDict then TaskPlayAnim(ped, ANIM_DICT, ANIM_NAME, 3.0, 3.0, -1, 49, 0, false, false, false) end
-        -- Tablet weg, wenn der Spieler stirbt oder die Animation abgebrochen wird (z. B. durch Ragdoll)
+        if okDict then
+            TaskPlayAnim(ped, ANIM_DICT, ANIM_NAME, 3.0, 3.0, -1, 49, 0, false, false, false)
+            animStarted = true
+        end
+        -- Tablet weg, wenn der Spieler stirbt; Animation neu starten, falls sie abgebrochen wurde (z. B. Ragdoll)
         while token == propToken and open do
             Wait(500)
+            if token ~= propToken or not open then break end
             ped = PlayerPedId()
             if IsEntityDead(ped) then
                 removeProp()
@@ -62,6 +77,7 @@ local function holdTablet()
             end
             if okDict and not IsEntityPlayingAnim(ped, ANIM_DICT, ANIM_NAME, 3) and not IsPedRagdoll(ped) then
                 TaskPlayAnim(ped, ANIM_DICT, ANIM_NAME, 3.0, 3.0, -1, 49, 0, false, false, false)
+                animStarted = true
             end
         end
     end)

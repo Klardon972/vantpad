@@ -55,10 +55,10 @@ onMounted(async () => {
             reduction.value = saved.reduction ?? 0;
         }
         bookSlug.value = saved?.book ?? books.value[0]?.slug ?? '';
-        if (route.query.add) {
-            await addById(Number(route.query.add));
-            router.replace({ query: {} });
-        }
+        // Aus der Bürgerakte geöffnet: Person schon auswählen
+        if (route.query.citizen) who.value = [{ id: String(route.query.citizen), label: String(route.query.citizenName ?? route.query.citizen) }];
+        if (route.query.add) await addById(Number(route.query.add));
+        if (route.query.add || route.query.citizen) router.replace({ query: {} });
     });
 });
 watch(

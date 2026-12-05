@@ -160,14 +160,14 @@ const groupedTemplates = computed(() => {
             <router-link v-for="p in pins" :key="p.id" :to="`/documents/${p.id}`" class="pin">
                 <Icon name="pin" :size="13" />
                 <span class="pt">{{ p.title }}</span>
-                <span class="faint">#{{ p.id }}</span>
+                <span class="faint">Dok-{{ p.id }}</span>
             </router-link>
         </div>
 
         <div class="filters">
             <div class="searchbar">
                 <Icon name="search" :size="16" />
-                <input v-model="f.q" placeholder="Titel, Inhalt, Verfasser oder #Nummer" />
+                <input v-model="f.q" placeholder="Titel, Inhalt, Verfasser oder Dok-Nummer" />
             </div>
             <select v-model.number="f.category" class="input">
                 <option :value="0">Alle Kategorien</option>
@@ -205,7 +205,7 @@ const groupedTemplates = computed(() => {
             </thead>
             <tbody>
                 <tr v-for="d in items" :key="d.id" class="clickable" @click="router.push(`/documents/${d.id}`)">
-                    <td class="faint">#{{ d.id }}</td>
+                    <td class="faint nowrap">Dok-{{ d.id }}</td>
                     <td>
                         <strong>{{ d.title }}</strong>
                         <span v-if="d.draft" class="chip warn tiny">Entwurf</span>
@@ -270,7 +270,7 @@ const groupedTemplates = computed(() => {
                     </label>
                     <label v-if="chosen.requirements.documents.max || chosen.requirements.documents.min" class="field">
                         <span>Dokumente <em class="faint">({{ reqText(chosen.requirements.documents) }})</em></span>
-                        <EntityPicker v-model="sel.documents" kind="document" :max="chosen.requirements.documents.max || undefined" placeholder="Titel oder #Nummer" />
+                        <EntityPicker v-model="sel.documents" kind="document" :max="chosen.requirements.documents.max || undefined" placeholder="Titel oder Dok-Nummer" />
                     </label>
                     <div class="dfoot">
                         <button class="btn ghost" @click="step = 'template'">Zurück</button>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ask } from '../lib/dialog';
-// Aktenteil der Bürgerakte: Fahndung, Punkte, Blutgruppe, Labels, Vermerke, Verlauf.
-import { computed, onMounted, ref } from 'vue';
+// Kerndaten der Bürgerakte: Fahndung, Punkte, Blutgruppe, Foto, Labels (mit den Formularen zum Ändern).
+// Vermerke und Verlauf haben eigene Unterseiten (pages/citizen/CitizenFile.vue, CitizenHistory.vue).
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { del, get, post, put, api } from '../lib/api';
 import { ago, dateTime } from '../lib/format';
-import { renderMarkdown } from '../lib/markdown';
 
 const props = defineProps<{ identifier: string; data: any }>();
 const emit = defineEmits<{ reload: [] }>();
@@ -12,8 +13,6 @@ const enc = computed(() => encodeURIComponent(props.identifier));
 const p = computed(() => props.data.props);
 const can = computed(() => props.data.can);
 
-const notes = ref<any[]>([]);
-const activity = ref<any[]>([]);
 const allLabels = ref<any[]>([]);
 const error = ref('');
 const open = ref<'' | 'wanted' | 'points' | 'blood' | 'label' | 'photo'>('');
@@ -23,18 +22,27 @@ const points = ref(1);
 const blood = ref<string | null>(null);
 const photo = ref('');
 const labelId = ref<number | null>(null);
-const noteText = ref('');
-const noteAll = ref(false);
+const route = useRoute();
+const router = useRouter();
 
 async function loadExtra() {
     try {
-        [notes.value, activity.value] = await Promise.all([get(`/api/citizens/${enc.value}/notes`), get(`/api/citizens/${enc.value}/activity`)]);
         if (can.value.labels) allLabels.value = await get('/api/citizen-labels');
     } catch (e: any) {
         error.value = e.message;
     }
 }
 onMounted(loadExtra);
+// Schnellaktion aus dem Kopf: ?form=wanted öffnet direkt das Formular
+watch(
+    () => route.query.form,
+    (f) => {
+        if (!f) return;
+        if (f === 'wanted' && can.value.wanted && open.value !== 'wanted') openForm('wanted');
+        router.replace({ query: {} });
+    },
+    { immediate: true },
+);
 
 function openForm(f: typeof open.value) {
     open.value = open.value === f ? '' : f;
@@ -61,43 +69,19 @@ const saveBlood = () => run(() => api('PATCH', `/api/citizens/${enc.value}/props
 const savePhoto = () => run(() => api('PATCH', `/api/citizens/${enc.value}/props`, { reason: reason.value, mugshot: photo.value.trim() || null }));
 const addLabel = () => labelId.value && run(() => post(`/api/citizens/${enc.value}/labels`, { labelId: labelId.value, days: days.value || undefined }));
 const removeLabel = async (id: number) => (await ask('Label entfernen?')) && run(() => del(`/api/citizens/${enc.value}/labels/${id}`));
-const addNote = () => run(() => post(`/api/citizens/${enc.value}/notes`, { content: noteText.value, visibility: noteAll.value ? 'all' : 'faction' })).then(() => (noteText.value = ''));
-const deleteNote = async (id: number) => (await ask('Vermerk löschen?')) && run(() => del(`/api/notes/${id}`));
 
 const freeLabels = computed(() => allLabels.value.filter((l) => !props.data.labels.some((x: any) => x.id === l.id)));
 
-const ACT: Record<string, (a: any) => string> = {
-    wanted_set: (a) => `hat zur Fahndung ausgeschrieben${a.data?.until ? ` (bis ${dateTime(a.data.until)})` : ''}`,
-    wanted_cleared: () => 'hat die Fahndung aufgehoben',
-    points: (a) => `Verkehrspunkte ${a.data?.from} → ${a.data?.to}`,
-    blood_type: (a) => `Blutgruppe ${a.data?.from ?? '–'} → ${a.data?.to ?? '–'}`,
-    mugshot: (a) => (a.data?.set ? 'hat das Foto gesetzt' : 'hat das Foto entfernt'),
-    label_added: (a) => `Label „${a.data?.label}“ vergeben${a.data?.expires ? ` (bis ${dateTime(a.data.expires)})` : ''}`,
-    label_removed: (a) => `Label „${a.data?.label}“ entfernt`,
-    note_added: () => 'hat einen Vermerk angelegt',
-    note_deleted: () => 'hat einen Vermerk gelöscht',
-    penalty: (a) => `hat eine Strafe berechnet: ${a.data?.summary} (${(a.data?.laws ?? []).join(', ')})`,
-};
 const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', '0+', '0-'];
 </script>
 
 <template>
     <div class="rec">
-        <!-- Fahndungsbanner: das Wichtigste zuerst -->
-        <div v-if="p.wanted" class="wanted">
-            <div class="wl">
-                <span class="wtag">Zur Fahndung ausgeschrieben</span>
-                <strong>{{ p.wantedReason }}</strong>
-                <span class="faint">seit {{ dateTime(p.wantedAt) }} · {{ p.wantedBy }}<template v-if="p.wantedUntil"> · läuft ab {{ ago(p.wantedUntil) }}</template></span>
-            </div>
-            <button v-if="can.wanted" class="btn sm" @click="openForm('wanted')">Fahndung aufheben</button>
-        </div>
-
         <div class="facts">
             <div class="fact">
                 <span class="fl">Fahndung</span>
                 <span class="fv" :class="{ bad: p.wanted }">{{ p.wanted ? 'Ja' : 'Nein' }}</span>
-                <button v-if="can.wanted && !p.wanted" class="lnk" @click="openForm('wanted')">Ausschreiben</button>
+                <button v-if="can.wanted" class="lnk" @click="openForm('wanted')">{{ p.wanted ? 'Aufheben' : 'Ausschreiben' }}</button>
             </div>
             <div class="fact">
                 <span class="fl">Verkehrspunkte</span>
@@ -204,45 +188,6 @@ const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', '0+', '0-'];
         </div>
         <div v-else-if="error" class="error-box">{{ error }}</div>
 
-        <div class="cols">
-            <section>
-                <div class="s-head">
-                    <h2>Vermerke</h2>
-                    <span class="faint small">{{ notes.length }}</span>
-                </div>
-                <div v-if="can.notes" class="nnew">
-                    <textarea v-model="noteText" class="input" rows="2" placeholder="Vermerk hinzufügen… (Markdown möglich)" maxlength="4000" />
-                    <div class="row">
-                        <label class="row small"><input v-model="noteAll" type="checkbox" class="check" /> Für alle Behörden sichtbar</label>
-                        <span class="grow" />
-                        <button class="btn sm primary" :disabled="!noteText.trim()" @click="addNote">Speichern</button>
-                    </div>
-                </div>
-                <div v-for="n in notes" :key="n.id" class="note">
-                    <div class="nh">
-                        <strong>{{ n.authorName }}</strong>
-                        <span v-if="n.faction" class="fchip" :style="{ '--fc': n.faction.color }">{{ n.faction.label }}</span>
-                        <span v-if="n.visibility === 'all'" class="faint">· für alle</span>
-                        <span class="faint">· {{ ago(n.createdAt) }}</span>
-                        <span class="grow" />
-                        <button v-if="n.canDelete" class="lnk" @click="deleteNote(n.id)">Löschen</button>
-                    </div>
-                    <div class="md small-md" v-html="renderMarkdown(n.content)" />
-                </div>
-                <p v-if="!notes.length" class="empty">Keine Vermerke.</p>
-            </section>
-            <section>
-                <div class="s-head"><h2>Verlauf</h2></div>
-                <ol class="timeline">
-                    <li v-for="a in activity" :key="a.id">
-                        <span class="when faint">{{ dateTime(a.at) }}</span>
-                        <span><strong>{{ a.actorName ?? 'System' }}</strong> {{ (ACT[a.type] ?? (() => a.type))(a) }}</span>
-                        <span v-if="a.reason" class="faint">Grund: {{ a.reason }}</span>
-                    </li>
-                </ol>
-                <p v-if="!activity.length" class="empty">Noch keine Änderungen.</p>
-            </section>
-        </div>
     </div>
 </template>
 

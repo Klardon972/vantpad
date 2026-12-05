@@ -13,6 +13,7 @@ const input = ref<HTMLInputElement>();
 const sel = ref(0);
 const citizens = ref<any[]>([]);
 const vehicles = ref<any[]>([]);
+const documents = ref<any[]>([]);
 let timer: number | undefined;
 let seq = 0;
 
@@ -31,6 +32,7 @@ watch(open, async (v) => {
         sel.value = 0;
         citizens.value = [];
         vehicles.value = [];
+        documents.value = [];
         await nextTick();
         input.value?.focus();
     }
@@ -44,19 +46,35 @@ watch(q, (v) => {
     if (term.length < 2) {
         citizens.value = [];
         vehicles.value = [];
+        documents.value = [];
         return;
     }
     timer = window.setTimeout(async () => {
         const my = ++seq;
-        const [c, veh] = await Promise.all([
-            can('citizens.view') ? get(`/api/citizens?q=${encodeURIComponent(term)}&limit=6`).catch(() => []) : [],
-            can('vehicles.view') && term.length <= 12 ? get(`/api/vehicles?q=${encodeURIComponent(term)}`).catch(() => []) : [],
+        const dokNo = parseDok(term);
+        const [c, veh, d] = await Promise.all([
+            can('citizens.view') && dokNo == null ? get(`/api/citizens?q=${encodeURIComponent(term)}&limit=6`).catch(() => []) : [],
+            can('vehicles.view') && term.length <= 12 && dokNo == null && parseStb(term) == null ? get(`/api/vehicles?q=${encodeURIComponent(term)}`).catch(() => []) : [],
+            // Dokumente: bei „Dok-5“ gezielt, sonst nach Titel
+            can('documents.view') && parseStb(term) == null ? get(`/api/documents?q=${encodeURIComponent(term)}`).then((r: any) => r.items ?? []).catch(() => []) : [],
         ]);
         if (my !== seq) return;
         citizens.value = c;
         vehicles.value = veh.slice(0, 4);
+        documents.value = d.slice(0, 4);
     }, 140);
 });
+
+/** „Stb-12“ / „stb12“ → 12 */
+function parseStb(t: string) {
+    const m = /^\s*stb[\s-]*(\d{1,9})\s*$/i.exec(t);
+    return m ? Number(m[1]) : null;
+}
+/** „Dok-5“ / „dok5“ → 5 (reine Zahlen zählen hier nicht, die könnten auch Bürgernummern sein) */
+function parseDok(t: string) {
+    const m = /^\s*dok[\s-]*(\d{1,9})\s*$/i.exec(t);
+    return m ? Number(m[1]) : null;
+}
 
 const hits = computed<Hit[]>(() => {
     const term = q.value.trim().toLowerCase();
@@ -66,11 +84,24 @@ const hits = computed<Hit[]>(() => {
     const cs = citizens.value.map((c) => ({
         key: 'c' + c.identifier,
         label: `${c.firstname} ${c.lastname}`,
-        sub: [c.dateofbirth, c.phone].filter(Boolean).join(' · '),
+        sub: [c.num ? `Stb-${c.num}` : null, c.dateofbirth, c.phone].filter(Boolean).join(' · '),
         icon: 'citizens',
         to: `/citizens/${encodeURIComponent(c.identifier)}`,
         group: 'Personen',
     }));
+    const dokNo = parseDok(q.value);
+    const ds: Hit[] = documents.value.map((d) => ({
+        key: 'd' + d.id,
+        label: d.title,
+        sub: [`Dok-${d.id}`, d.category?.name, d.closed ? 'geschlossen' : null].filter(Boolean).join(' · '),
+        icon: 'documents',
+        to: `/documents/${d.id}`,
+        group: 'Dokumente',
+    }));
+    // Direkt springen, auch wenn die Suche (noch) nichts liefert
+    if (dokNo != null && !ds.some((d) => d.key === 'd' + dokNo) && can('documents.view'))
+        ds.unshift({ key: 'd' + dokNo, label: `Dok-${dokNo} öffnen`, icon: 'documents', to: `/documents/${dokNo}`, group: 'Dokumente' });
+    if (dokNo != null) return [...ds, ...pages];
     const vs = vehicles.value.map((v) => ({
         key: 'v' + v.plate,
         label: v.plate,
@@ -79,7 +110,7 @@ const hits = computed<Hit[]>(() => {
         to: `/vehicles?q=${encodeURIComponent(v.plate)}`,
         group: 'Fahrzeuge',
     }));
-    return [...cs, ...vs, ...pages];
+    return [...cs, ...ds, ...vs, ...pages];
 });
 
 function go(h: Hit | undefined) {
@@ -109,7 +140,7 @@ function onKey(e: KeyboardEvent) {
             <div class="palette" role="dialog" aria-label="Suche">
                 <div class="bar">
                     <Icon name="search" />
-                    <input ref="input" v-model="q" placeholder="Person, Kennzeichen oder Bereich…" @keydown="onKey" />
+                    <input ref="input" v-model="q" placeholder="Person, Stb-/Dok-Nummer, Kennzeichen oder Bereich…" @keydown="onKey" />
                     <kbd>Esc</kbd>
                 </div>
                 <div class="results">

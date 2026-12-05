@@ -37,6 +37,8 @@ export interface FrameworkAdapter {
     id: FrameworkId;
     listJobs(): Promise<FrameworkJob[]>;
     countCitizens(): Promise<number>;
+    /** Alle Kennungen in stabiler Reihenfolge (für die Vergabe der Bürgernummern). */
+    listIdentifiers(): Promise<string[]>;
     searchCitizens(q: string, limit: number): Promise<Citizen[]>;
     getCitizen(identifier: string): Promise<Citizen | null>;
     listMembers(job: string): Promise<Citizen[]>;

@@ -316,7 +316,7 @@ const PAGE = 30;
                                 <div v-if="m.attachments.length" class="atts">
                                     <template v-for="a in m.attachments" :key="a.id">
                                         <RouterLink v-if="a.visible" :to="`/documents/${a.id}`" class="chip">📄 {{ a.title }}</RouterLink>
-                                        <span v-else class="chip faint" title="Du hast keinen Zugriff auf dieses Dokument">📄 Dokument #{{ a.id }} (kein Zugriff)</span>
+                                        <span v-else class="chip faint" title="Du hast keinen Zugriff auf dieses Dokument">📄 Dokument Dok-{{ a.id }} (kein Zugriff)</span>
                                     </template>
                                 </div>
                             </template>

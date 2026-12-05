@@ -356,6 +356,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                     <tr v-for="m in col.colleagues" :key="m.identifier" class="clickable" @click="$router.push(`/staff/${encodeURIComponent(m.identifier)}`)">
                         <td>
                             <strong>{{ m.name }}</strong>
+                            <span v-if="m.num" class="faint small"> Stb-{{ m.num }}</span>
                             <span v-for="id in m.labels" :key="id" class="lbl" :style="{ '--c': labelById.get(id)?.color }">{{ labelById.get(id)?.name }}</span>
                         </td>
                         <td><span class="rk"><RankBadge :grade="m.grade" :max="maxGrade" :color="session.me?.faction?.color" :size="16" />{{ m.rank }}</span></td>

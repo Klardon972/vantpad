@@ -153,7 +153,7 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
 
         <!-- Kein Zugriff -->
         <div v-if="d?.noAccess" class="panel noaccess">
-            <h2>Kein Zugriff auf Dokument #{{ d.id }}</h2>
+            <h2>Kein Zugriff auf Dokument Dok-{{ d.id }}</h2>
             <p class="muted">Dieses Dokument ist für dich nicht freigegeben. Du kannst beim Besitzer Zugriff beantragen.</p>
             <p v-if="d.accessRequested" class="chip warn">Zugriff beantragt – warte auf Entscheidung</p>
             <div v-else class="reqrow">
@@ -293,7 +293,9 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
                         <ul class="links">
                             <li v-for="r in d.relations" :key="r.id">
                                 <span class="rel">{{ RELATION_LABELS[r.relation] }}</span>
-                                <router-link v-if="r.kind === 'citizen'" :to="`/citizens/${encodeURIComponent(r.target)}`">{{ r.name }}</router-link>
+                                <router-link v-if="r.kind === 'citizen'" :to="`/citizens/${encodeURIComponent(r.target)}`"
+                                    >{{ r.name }}<span v-if="r.num" class="faint"> · Stb-{{ r.num }}</span></router-link
+                                >
                                 <span v-else class="plate">{{ r.target }}</span>
                                 <span class="grow" />
                                 <button v-if="d.can.edit" class="lnk" @click="removeRelation(r.id)">Entfernen</button>
@@ -315,8 +317,8 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
                         <ul class="links">
                             <li v-for="r in d.references" :key="r.id">
                                 <span class="rel">{{ (r.dir === 'out' ? REFERENCE_LABELS : REFERENCE_LABELS_IN)[r.kind] }}</span>
-                                <router-link v-if="r.title" :to="`/documents/${r.docId}`">#{{ r.docId }} {{ r.title }}</router-link>
-                                <span v-else class="faint">#{{ r.docId }} (kein Zugriff)</span>
+                                <router-link v-if="r.title" :to="`/documents/${r.docId}`">Dok-{{ r.docId }} {{ r.title }}</router-link>
+                                <span v-else class="faint">Dok-{{ r.docId }} (kein Zugriff)</span>
                                 <span class="grow" />
                                 <button v-if="d.can.edit" class="lnk" @click="removeReference(r.id)">Entfernen</button>
                             </li>
@@ -326,7 +328,7 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
                             <select v-model="refType" class="input">
                                 <option v-for="(l, k) in REFERENCE_LABELS" :key="k" :value="k">{{ l }}</option>
                             </select>
-                            <EntityPicker v-model="refPick" kind="document" :max="1" placeholder="Titel oder #Nummer" />
+                            <EntityPicker v-model="refPick" kind="document" :max="1" placeholder="Titel oder Dok-Nummer" />
                         </div>
                         <p v-if="d.can.edit" class="faint small">„Schließt“ schließt das andere Dokument automatisch.</p>
                     </div>

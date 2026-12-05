@@ -13,7 +13,11 @@ import { dashboardRoutes } from './routes/dashboard.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 import { documentRoutes, notificationRoutes } from './routes/documents.js';
 import { staffRoutes } from './routes/staff.js';
+import { orderRoutes } from './routes/orders.js';
+import { patientRoutes } from './routes/patients.js';
 import { lawRoutes } from './routes/laws.js';
+import { wikiRoutes } from './routes/wiki.js';
+import { qualificationRoutes } from './routes/qualifications.js';
 import { livemapRoutes } from './routes/livemap.js';
 import { mailRoutes } from './routes/mail.js';
 import { factionRoutes } from './routes/factions.js';
@@ -57,7 +61,11 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     calendarRoutes(app, ctx);
     mailRoutes(app, ctx);
     lawRoutes(app, ctx);
+    wikiRoutes(app, ctx);
+    qualificationRoutes(app, ctx);
     staffRoutes(app, ctx);
+    patientRoutes(app, ctx);
+    orderRoutes(app, ctx);
     notificationRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 

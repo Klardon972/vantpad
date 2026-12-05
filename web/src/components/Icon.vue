@@ -2,6 +2,8 @@
 // Eigene, schlichte Linien-Icons (1.5px, 20er Raster). Nur für Navigation und Bedienelemente, nie als Deko.
 defineProps<{ name: string; size?: number }>();
 const paths: Record<string, string> = {
+    patients: 'M10 16.5s-6-3.6-6-8a3.3 3.3 0 0 1 6-1.9 3.3 3.3 0 0 1 6 1.9c0 4.4-6 8-6 8ZM8 9.5h4M10 7.5v4',
+    orders: 'M6.5 4.5h7a1 1 0 0 1 1 1v11h-9v-11a1 1 0 0 1 1-1ZM8 3.5h4v2H8zM8 9h4M8 12h2.5',
     home: 'M3.5 9.5 10 4l6.5 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-4V17H4.5a1 1 0 0 1-1-1z',
     citizens: 'M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5.5 7c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5',
     vehicles: 'M3.5 13.5V11l1.6-4.2A1.5 1.5 0 0 1 6.5 6h7a1.5 1.5 0 0 1 1.4.8l1.6 4.2v2.5M3.5 13.5h13M3.5 13.5V15h2v-1.5m9 0V15h2v-1.5M6 10.5h.01M14 10.5h.01',

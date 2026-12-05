@@ -49,6 +49,11 @@ export function createEsxAdapter(pool: Pool, cols: Map<string, Set<string>>): Fr
             return Number(r[0].n);
         },
 
+        async listIdentifiers() {
+            const [rows] = await pool.query<Row[]>('SELECT identifier FROM users ORDER BY identifier');
+            return rows.map((r) => String(r.identifier));
+        },
+
         async searchCitizens(q, limit) {
             const term = q.trim();
             if (!term) {

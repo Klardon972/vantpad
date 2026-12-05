@@ -5,6 +5,7 @@ import { audit } from '../core/audit.js';
 import { authenticate, type SessionInfo } from '../core/auth.js';
 import { buildScope, citizenVars, NO_REQUIREMENTS, render, sampleData, TEMPLATE_VARS, vehicleVars, wordCount, type Requirements } from '../core/doctemplate.js';
 import { accessSql, effectiveLevel, LEVEL, LEVEL_LABELS, loadEntries, logActivity, notify, saveEntries, toDoc, type AccessEntry, type DocRow } from '../core/documents.js';
+import { ensureCitizenNumbers, parseDocNo } from '../core/numbers.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 
@@ -371,9 +372,11 @@ export function documentRoutes(app: FastifyInstance, ctx: AppContext) {
         } else where.push('d.deleted_at IS NULL');
         if (f.q.trim()) {
             const t = f.q.trim();
-            if (/^#?\d+$/.test(t)) {
+            const docId = parseDocNo(t);
+            if (docId != null) {
+                // „Dok-5“, „dok5“, „#5“ oder „5“
                 where.push('(d.id = ? OR d.title LIKE ?)');
-                params.push(Number(t.replace('#', '')), `%${t}%`);
+                params.push(docId, `%${t}%`);
             } else {
                 where.push('(d.title LIKE ? OR d.content LIKE ? OR d.creator_name LIKE ?)');
                 params.push(`%${t}%`, `%${t}%`, `%${t}%`);
@@ -566,9 +569,21 @@ export function documentRoutes(app: FastifyInstance, ctx: AppContext) {
         const r = doc.row;
         const [cat] = r.category_id ? await pool.query<Row[]>('SELECT id, name, color FROM vp_doc_categories WHERE id = ?', [r.category_id]) : [[]];
         const [rels] = await pool.query<Row[]>('SELECT id, kind, target, relation, added_at FROM vp_doc_relations WHERE document_id = ? ORDER BY added_at', [id]);
+        const relNums = await ensureCitizenNumbers(
+            pool,
+            rels.filter((x) => x.kind === 'citizen').map((x) => String(x.target)),
+        );
         const relations = [];
         for (const x of rels) {
-            relations.push({ id: x.id, kind: x.kind, target: x.target, relation: x.relation, name: x.kind === 'citizen' ? await citizenName(String(x.target)) : x.target, addedAt: x.added_at });
+            relations.push({
+                id: x.id,
+                kind: x.kind,
+                target: x.target,
+                relation: x.relation,
+                name: x.kind === 'citizen' ? await citizenName(String(x.target)) : x.target,
+                num: x.kind === 'citizen' ? (relNums.get(String(x.target)) ?? null) : null,
+                addedAt: x.added_at,
+            });
         }
         const [refsOut] = await pool.query<Row[]>(
             'SELECT r.id, r.kind, r.target_id AS doc_id, d.title, d.closed, d.deleted_at FROM vp_doc_references r JOIN vp_documents d ON d.id = r.target_id WHERE r.source_id = ?',

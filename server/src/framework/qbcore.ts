@@ -69,6 +69,11 @@ export function createQbAdapter(pool: Pool, cols: Map<string, Set<string>>, five
             return Number(r[0].n);
         },
 
+        async listIdentifiers() {
+            const [rows] = await pool.query<Row[]>('SELECT citizenid FROM players ORDER BY id');
+            return rows.map((r) => String(r.citizenid));
+        },
+
         async searchCitizens(q, limit) {
             const term = q.trim();
             if (!term) {

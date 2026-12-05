@@ -107,6 +107,8 @@ async function toggleModule(m: string) {
     try {
         await patch(`/api/factions/${id.value}`, { modules: next });
         data.value.faction.modules = next;
+        // Beim Einschalten bekommen die Ränge die passenden Rechte; Rechte-Tabelle neu laden
+        if (next.length > mods.length) await load();
         await loadMe();
     } catch (e: any) {
         error.value = e.message;
@@ -227,6 +229,7 @@ const permLabel = (p: string) => catalog.value?.permissions.find((x) => x.id ===
                     <label class="field"><span>Farbe</span><input v-model="data.faction.color" type="color" class="color" :disabled="!data.canSettings" /></label>
                     <button class="btn sm" :disabled="!data.canSettings" @click="saveMeta">Speichern</button>
                 </div>
+                <p class="faint small mod-hint">Eingeschaltete Bereiche erscheinen in der Seitenleiste. Beim Einschalten bekommen alle Ränge passende Rechte (anpassbar unter „Ränge & Rechte“).</p>
                 <div class="panel modlist">
                     <label v-for="m in catalog?.modules" :key="m.id" class="modrow">
                         <div>

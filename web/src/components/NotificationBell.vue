@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Glocke in der Kopfzeile: fragt alle 30 s neue Benachrichtigungen ab.
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { get, post } from '../lib/api';
 import { ago } from '../lib/format';
+import { anchorBelow, openPopover } from '../lib/popover';
 
 const router = useRouter();
-const open = ref(false);
+const btn = ref<HTMLElement>();
+const open = computed({ get: () => openPopover.value === 'bell', set: (v: boolean) => (openPopover.value = v ? 'bell' : null) });
+const pos = ref({});
 const unread = ref(0);
 const items = ref<any[]>([]);
 let timer: number | undefined;
@@ -38,20 +41,24 @@ async function readAll() {
 }
 function toggle() {
     open.value = !open.value;
-    if (open.value) load();
+    if (open.value) {
+        pos.value = anchorBelow(btn.value, Math.min(360, window.innerWidth - 16));
+        load();
+    }
 }
 </script>
 
 <template>
     <div class="bell">
-        <button class="bbtn" :class="{ has: unread }" :title="unread ? `${unread} ungelesen` : 'Benachrichtigungen'" @click="toggle">
+        <button ref="btn" class="bbtn" :class="{ has: unread }" :title="unread ? `${unread} ungelesen` : 'Benachrichtigungen'" @click="toggle">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 13.5V9a5 5 0 0 1 10 0v4.5l1.5 1.5h-13zM8 16.5a2 2 0 0 0 4 0" />
             </svg>
             <span v-if="unread" class="count">{{ unread > 99 ? '99+' : unread }}</span>
         </button>
+        <Teleport to="body">
         <div v-if="open" class="backdrop" @click="open = false" />
-        <div v-if="open" class="drop">
+        <div v-if="open" class="drop" :style="pos">
             <div class="dh">
                 <strong>Benachrichtigungen</strong>
                 <button v-if="unread" class="lnk" @click="readAll">Alle gelesen</button>
@@ -65,6 +72,7 @@ function toggle() {
             </ul>
             <p v-if="!items.length" class="empty">Keine Benachrichtigungen.</p>
         </div>
+    </Teleport>
     </div>
 </template>
 
@@ -103,14 +111,11 @@ function toggle() {
 .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 40;
+    z-index: 8000;
 }
 .drop {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 8px);
-    z-index: 41;
-    width: 360px;
+    position: fixed;
+    z-index: 8001;
     max-height: 70vh;
     overflow: auto;
     border-radius: var(--r);

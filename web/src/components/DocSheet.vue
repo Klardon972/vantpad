@@ -56,7 +56,9 @@ const dateText = computed(() => {
     const d = props.date ? new Date(props.date) : new Date();
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 });
-const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${String(props.number).padStart(5, '0')}` : 'wird vergeben'));
+// Dokumentnummer „Dok-<id>“ (überall gleich, danach kann gesucht werden); Aktenzeichen zusätzlich im Stil der Fraktion
+const docNo = computed(() => (props.number ? `Dok-${props.number}` : 'wird vergeben'));
+const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${String(props.number).padStart(5, '0')}` : null));
 </script>
 
 <template>
@@ -71,8 +73,12 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
                 <div v-if="category" class="lh-cat"><i :style="{ background: category.color }" />{{ category.name }}</div>
             </div>
             <dl class="lh-meta">
-                <dt>Aktenzeichen</dt>
-                <dd>{{ fileNo }}</dd>
+                <dt>Dokument-Nr.</dt>
+                <dd class="lh-docno">{{ docNo }}</dd>
+                <template v-if="fileNo">
+                    <dt>Aktenzeichen</dt>
+                    <dd>{{ fileNo }}</dd>
+                </template>
                 <dt>Datum</dt>
                 <dd>{{ dateText }}</dd>
                 <dt>Verfasser</dt>
@@ -107,7 +113,7 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
                 </div>
             </div>
             <div class="sheet-foot">
-                <span>{{ orgName }} · {{ fileNo }}</span>
+                <span>{{ orgName }} · {{ docNo }}<template v-if="fileNo"> · Az. {{ fileNo }}</template></span>
                 <span>Erstellt mit VantPad</span>
             </div>
         </footer>
@@ -115,6 +121,9 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
 </template>
 
 <style scoped>
+.lh-docno {
+    font-weight: 700;
+}
 .body-wrap {
     flex: 1;
     display: flex;

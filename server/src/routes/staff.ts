@@ -5,6 +5,7 @@ import { audit } from '../core/audit.js';
 import { authenticate } from '../core/auth.js';
 import { notify } from '../core/documents.js';
 import { INITIAL_IMPORT } from '../core/factions.js';
+import { citizenNumber, ensureCitizenNumbers } from '../core/numbers.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Pool, Row } from '../db/pool.js';
 import type { Citizen } from '../framework/types.js';
@@ -244,6 +245,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         const { props, labels } = await propsOf(c.pool, c.faction.id, members.map((m) => m.identifier));
         const [joined] = await c.pool.query<Row[]>('SELECT identifier, joined_at FROM vp_members WHERE faction_id = ? AND left_at IS NULL', [c.faction.id]);
         const joinedAt = new Map(joined.map((j) => [String(j.identifier), j.joined_at]));
+        const nums = await ensureCitizenNumbers(c.pool, members.map((m) => m.identifier));
         const r = await ranks(c.pool, c.faction.id);
         const notes = can(c, 'staff.notes');
         const t = q.search?.trim().toLowerCase();
@@ -253,6 +255,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
                 const pl = ctx.fivem.players.get(m.identifier);
                 return {
                     identifier: m.identifier,
+                    num: nums.get(m.identifier) ?? null,
                     name: displayName(m, p),
                     firstname: m.firstname,
                     lastname: m.lastname,
@@ -313,6 +316,7 @@ export function staffRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         return {
             identifier: id,
+            num: await citizenNumber(c.pool, id),
             name: displayName(t.citizen, p, id),
             firstname: t.citizen?.firstname ?? '',
             lastname: t.citizen?.lastname ?? '',

@@ -4,11 +4,14 @@
  * und kann als beliebige Fraktion und Rang handeln – zum Einrichten oder um die Sicht einer Fraktion zu prüfen.
  */
 import { computed, ref } from 'vue';
+import { anchorBelow, openPopover } from '../lib/popover';
 import { get, post } from '../lib/api';
 import { loadMe, session } from '../lib/session';
 import Icon from './Icon.vue';
 
-const open = ref(false);
+const btn = ref<HTMLElement>();
+const open = computed({ get: () => openPopover.value === 'su', set: (v: boolean) => (openPopover.value = v ? 'su' : null) });
+const pos = ref({});
 const busy = ref(false);
 const error = ref('');
 const factions = ref<any[]>([]);
@@ -20,6 +23,7 @@ const ranks = computed(() => factions.value.find((f) => f.id === pickFaction.val
 async function toggle() {
     open.value = !open.value;
     if (open.value) {
+        pos.value = anchorBelow(btn.value, Math.min(320, window.innerWidth - 16));
         error.value = '';
         pickFaction.value = acc.value?.suFaction ?? null;
         pickGrade.value = acc.value?.suGrade ?? null;
@@ -45,11 +49,13 @@ async function set(enabled: boolean) {
 
 <template>
     <div v-if="acc?.canSuperuser" class="su">
-        <button class="su-btn" :class="{ on: acc.superuser }" :title="acc.superuser ? 'Superuser-Modus aktiv' : 'Superuser-Modus'" @click="toggle">
+        <button ref="btn" class="su-btn" :class="{ on: acc.superuser }" :title="acc.superuser ? 'Superuser-Modus aktiv' : 'Superuser-Modus'" @click="toggle">
             <Icon name="bolt" :size="15" />
             <span>{{ acc.superuser ? 'Superuser' : 'Superuser aus' }}</span>
         </button>
-        <div v-if="open" class="su-pop panel" @click.stop>
+        <Teleport to="body">
+        <div v-if="open" class="su-backdrop" @click="open = false" />
+        <div v-if="open" class="su-pop panel" :style="pos" @click.stop>
             <strong>Superuser-Modus</strong>
             <p class="muted small">
                 Volle Rechte in allen Fraktionen, wie in FiveNet. Verfügbar durch deine Gruppe
@@ -79,6 +85,7 @@ async function set(enabled: boolean) {
             </template>
             <div v-if="error" class="error-box">{{ error }}</div>
         </div>
+        </Teleport>
     </div>
 </template>
 
@@ -105,12 +112,16 @@ async function set(enabled: boolean) {
     background: color-mix(in srgb, #f59e0b 18%, transparent);
     color: #fbbf24;
 }
+.su-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 8000;
+}
 .su-pop {
-    position: absolute;
-    right: 0;
-    top: 38px;
-    z-index: 4000;
-    width: 300px;
+    position: fixed;
+    z-index: 8001;
+    max-height: calc(100vh - 80px);
+    overflow: auto;
     padding: 14px;
     display: flex;
     flex-direction: column;

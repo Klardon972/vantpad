@@ -28,13 +28,13 @@ async function search() {
         error.value = '';
         if (props.kind === 'citizen') {
             const r = await get<any[]>(`/api/citizens?q=${encodeURIComponent(t)}&limit=8`);
-            results.value = r.map((c) => ({ id: c.identifier, label: `${c.firstname} ${c.lastname}`, sub: [c.dateofbirth, c.phone].filter(Boolean).join(' · ') }));
+            results.value = r.map((c) => ({ id: c.identifier, label: `${c.firstname} ${c.lastname}`, sub: [c.num ? `Stb-${c.num}` : null, c.dateofbirth, c.phone].filter(Boolean).join(' · ') }));
         } else if (props.kind === 'vehicle') {
             const r = await get<any[]>(`/api/vehicles?q=${encodeURIComponent(t)}`);
             results.value = r.map((v) => ({ id: v.plate, label: v.plate, sub: v.ownerName ?? '' }));
         } else {
             const r = await get<any>(`/api/documents?q=${encodeURIComponent(t)}&drafts=all`);
-            results.value = r.items.map((d: any) => ({ id: String(d.id), label: d.title, sub: `#${d.id} · ${d.creatorName}` }));
+            results.value = r.items.map((d: any) => ({ id: String(d.id), label: d.title, sub: `Dok-${d.id} · ${d.creatorName}` }));
         }
         open.value = true;
     } catch (e: any) {

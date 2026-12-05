@@ -37,8 +37,23 @@ async function run(fn: () => Promise<unknown>, ok?: string) {
 const enc = () => encodeURIComponent(ident.value);
 async function load() {
     p.value = await get(`/api/staff/colleagues/${enc()}`);
+    loadQuals();
     await loadTab();
 }
+
+// ---- Qualifikationen (nur wenn das Modul aktiv ist)
+const quals = ref<any[] | null>(null);
+async function loadQuals() {
+    quals.value = null;
+    if (!session.me?.modules.includes('qualifications') && !session.me?.account.superadmin) return;
+    try {
+        quals.value = (await get(`/api/qualifications/person/${enc()}`)).items;
+    } catch {
+        quals.value = null;
+    }
+}
+const QUAL_TONE: Record<string, string> = { granted: 'ok', revoked: 'bad', expired: 'warn' };
+const QUAL_LABEL: Record<string, string> = { granted: 'erteilt', revoked: 'entzogen', expired: 'abgelaufen' };
 watch(ident, () => {
     tab.value = 'info';
     run(load);
@@ -142,7 +157,7 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
             <section class="panel head">
                 <RankBadge :grade="p.grade" :max="maxGrade" :color="session.me?.faction?.color" :size="40" />
                 <div class="who">
-                    <h2>{{ p.name }}</h2>
+                    <h2>{{ p.name }}<span v-if="p.num" class="faint stbno"> Stb-{{ p.num }}</span></h2>
                     <div class="muted">
                         {{ p.rank }}
                         <template v-if="!p.current"> · <span class="chip bad">ausgetreten {{ ago(p.leftAt) }}</span></template>
@@ -207,6 +222,23 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
                     <h3>Dienstzeit (30 Tage)</h3>
                     <p class="big">{{ hours(p.timeclock.seconds30) }}</p>
                     <p class="muted">{{ p.timeclock.shifts30 }} Schichten · zuletzt {{ p.timeclock.last ? ago(p.timeclock.last) : 'nie' }}</p>
+                </section>
+                <section v-if="quals" class="panel card">
+                    <h3>Qualifikationen</h3>
+                    <div class="qlist">
+                        <router-link
+                            v-for="q in quals"
+                            :key="q.qualificationId"
+                            :to="`/qualifications/${q.qualificationId}`"
+                            class="chip"
+                            :class="QUAL_TONE[q.status]"
+                            :title="`${q.title} – ${QUAL_LABEL[q.status]} ${date(q.grantedAt)} von ${q.grantedByName}${q.expiresAt ? `, gültig bis ${date(q.expiresAt)}` : ''}${q.reason ? `: ${q.reason}` : ''}`"
+                        >
+                            {{ q.abbreviation }}<span v-if="q.status !== 'granted'" class="qst">({{ QUAL_LABEL[q.status] }})</span>
+                        </router-link>
+                        <span v-if="!quals.length" class="faint">Keine.</span>
+                    </div>
+                    <div class="row-actions"><router-link to="/qualifications" class="btn sm ghost">Alle Qualifikationen</router-link></div>
                 </section>
                 <section v-if="p.conduct" class="panel card">
                     <h3>Führungsregister (gültig)</h3>
@@ -347,6 +379,10 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
 </template>
 
 <style scoped>
+.stbno {
+    font: 500 13px var(--font);
+    margin-left: 8px;
+}
 .page {
     padding: var(--s6) var(--s6) var(--s7);
     max-width: 1100px;
@@ -572,5 +608,17 @@ dd {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+}
+.qlist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.qlist .chip {
+    text-decoration: none;
+}
+.qst {
+    font-weight: 400;
+    opacity: 0.8;
 }
 </style>

@@ -128,7 +128,7 @@ const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieb
                         <div class="s-head"><h2>Dokumente</h2></div>
                         <ul class="docs">
                             <li v-for="x in docs" :key="x.id">
-                                <router-link :to="`/documents/${x.id}`"><span class="faint">#{{ x.id }}</span> {{ x.title }}</router-link>
+                                <router-link :to="`/documents/${x.id}`"><span class="faint">Dok-{{ x.id }}</span> {{ x.title }}</router-link>
                                 <span class="grow" />
                                 <span class="chip" :class="x.closed ? '' : 'ok'">{{ x.closed ? 'Geschlossen' : 'Offen' }}</span>
                             </li>

@@ -2,7 +2,8 @@ import type { AppContext } from '../context.js';
 import type { Pool, Row } from '../db/pool.js';
 import type { FrameworkJob } from '../framework/types.js';
 import { audit, type ActorType } from './audit.js';
-import { PERMISSION_IDS, suggestLevel, suggestPermissions, type ModuleId } from './permissions.js';
+import { numberAllCitizens } from './numbers.js';
+import { PERMISSION_IDS, PERMISSIONS, suggestLevel, suggestPermissions, type ModuleId } from './permissions.js';
 import { getTemplate, isFactionCandidate, matchTemplate } from './templates.js';
 
 export interface FactionSuggestion {
@@ -140,12 +141,50 @@ export interface SyncReport {
  * - Unkritisch, wird direkt angewendet und protokolliert: Rang umbenannt, Mitarbeiterliste aktualisiert.
  * - Kritisch, wird nur vorgeschlagen: neuer Job als Fraktion, neuer Rang (mit Rechte-Vorschlag), entfernter Rang.
  */
+/** Gibt allen Rängen einer Fraktion die vorgeschlagenen Rechte für neu eingeschaltete Module (bestehende Rechte bleiben). */
+export async function grantModulePermissions(pool: Pool, factionId: number, modules: ModuleId[]) {
+    if (!modules.length) return;
+    const [ranks] = await pool.query<Row[]>('SELECT id, name, label FROM vp_ranks WHERE faction_id = ? ORDER BY grade', [factionId]);
+    const only = new Set(PERMISSIONS.filter((p) => (modules as string[]).includes(p.module)).map((p) => p.id));
+    for (const [i, r] of ranks.entries()) {
+        const perms = suggestPermissions(modules, suggestLevel(i, ranks.length, `${r.name} ${r.label}`)).filter(
+            (p) => only.has(p),
+        );
+        if (perms.length) await pool.query('INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) VALUES ?', [perms.map((p) => [Number(r.id), p])]);
+    }
+}
+
+/**
+ * Fraktionen, die mit einer älteren, unpassenden Vorlage angelegt wurden (z. B. Bundeswehr als „Regierung“),
+ * auf die passende Vorlage heben: fehlende Module einschalten und Rechte dafür vergeben. Läuft nur einmal je Fraktion.
+ */
+export async function upgradeTemplates(pool: Pool): Promise<string[]> {
+    const done: string[] = [];
+    const [rows] = await pool.query<Row[]>("SELECT id, job, label, modules, template FROM vp_factions WHERE template IN ('government','custom')");
+    for (const r of rows) {
+        const tpl = matchTemplate(String(r.job), String(r.label));
+        if (tpl.id !== 'military') continue;
+        const mods: string[] = typeof r.modules === 'string' ? JSON.parse(r.modules) : (r.modules ?? []);
+        const added = tpl.modules.filter((m) => !mods.includes(m));
+        await pool.query('UPDATE vp_factions SET template = ?, modules = ? WHERE id = ?', [
+            tpl.id,
+            JSON.stringify([...mods, ...added]),
+            r.id,
+        ]);
+        await grantModulePermissions(pool, Number(r.id), added);
+        await audit(pool, { actor: null, actorType: 'system', action: 'faction.template_upgraded', targetType: 'faction', targetId: Number(r.id), factionId: Number(r.id), data: { template: tpl.id, added } });
+        done.push(String(r.label));
+    }
+    return done;
+}
+
 export async function syncWithFramework(ctx: AppContext): Promise<SyncReport> {
     const pool = ctx.requirePool();
     const adapter = ctx.requireAdapter();
     const report: SyncReport = { newJobs: [], newRanks: [], renamedRanks: [], removedRanks: [], hired: 0, left: 0, gradeChanges: 0 };
     const jobs = await adapter.listJobs();
     const jobByName = new Map(jobs.map((j) => [j.name, j]));
+    await upgradeTemplates(pool);
 
     const [factionRows] = await pool.query<Row[]>('SELECT id, job, label, modules FROM vp_factions');
     const known = new Set(factionRows.map((r) => String(r.job)));
@@ -221,6 +260,12 @@ export async function syncWithFramework(ctx: AppContext): Promise<SyncReport> {
         report.hired += r.hired;
         report.left += r.left;
         report.gradeChanges += r.gradeChanges;
+    }
+    // BÃ¼rgernummern (Stb-<n>) fÃ¼r alle neuen Personen vergeben; Fehler hier dÃ¼rfen den Abgleich nicht stoppen
+    try {
+        await numberAllCitizens(ctx);
+    } catch {
+        /* Nummern werden sonst beim Anzeigen vergeben */
     }
     return report;
 }

@@ -42,19 +42,20 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
 
 <template>
     <div class="page">
-        <PageHeader sub="Suche nach Name, Telefonnummer oder Geburtsdatum. Mehrere Wörter grenzen ein.">
+        <PageHeader sub="Suche nach Name, Telefonnummer, Geburtsdatum oder Bürgernummer (Stb-12). Mehrere Wörter grenzen ein.">
             <router-link to="/wanted" class="btn sm">Fahndungsliste</router-link>
             <router-link v-if="session.me?.perms.includes('citizens.labels_manage') || session.me?.account.superadmin" to="/citizens/labels" class="btn sm">Labels</router-link>
         </PageHeader>
         <div class="searchbar">
             <Icon name="search" />
-            <input v-model="q" placeholder="z. B. Lena Hoff oder 555-01" autofocus />
+            <input v-model="q" placeholder="z. B. Lena Hoff, 555-01 oder Stb-12" autofocus />
             <span v-if="loading" class="faint small">sucht…</span>
         </div>
         <div v-if="error" class="error-box">{{ error }}</div>
         <table class="table">
             <thead>
                 <tr>
+                    <th class="numcol">Nr.</th>
                     <th>Name</th>
                     <th>Geburtsdatum</th>
                     <th>Geschlecht</th>
@@ -65,6 +66,7 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
             </thead>
             <tbody>
                 <tr v-for="c in results" :key="c.identifier" class="clickable" @click="router.push(`/citizens/${encodeURIComponent(c.identifier)}`)">
+                    <td class="faint mono">{{ c.num ? `Stb-${c.num}` : '–' }}</td>
                     <td>
                         <strong>{{ c.lastname }}</strong>, {{ c.firstname }}
                         <span v-if="c.wanted" class="chip bad tiny">Fahndung</span>
@@ -77,7 +79,7 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
                     <td :class="c.trafficPoints >= 8 ? 'bad-t' : c.trafficPoints >= 5 ? 'warn-t' : 'muted'">{{ c.trafficPoints ?? 0 }}</td>
                 </tr>
                 <tr v-if="!results.length && !loading">
-                    <td colspan="6" class="faint">Keine Personen gefunden.</td>
+                    <td colspan="7" class="faint">Keine Personen gefunden.</td>
                 </tr>
             </tbody>
         </table>
@@ -85,6 +87,13 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
 </template>
 
 <style scoped>
+.mono {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.numcol {
+    width: 80px;
+}
 .tiny {
     height: 20px;
     font-size: 11px;

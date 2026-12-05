@@ -97,19 +97,23 @@ export const PERMISSIONS: PermissionInfo[] = [
     { id: 'mail.manage', module: 'mail', label: 'Fraktionspostfach verwalten (Zugriff, Signatur, Vorlagen)', level: 3 },
 
     { id: 'orders.view', module: 'orders', label: 'Aufträge ansehen', level: 0 },
-    { id: 'orders.manage', module: 'orders', label: 'Aufträge verwalten', level: 1 },
+    { id: 'orders.edit', module: 'orders', label: 'Aufträge anlegen und bearbeiten', level: 0 },
+    { id: 'orders.manage', module: 'orders', label: 'Alle Aufträge verwalten, löschen und Umsatz sehen', level: 3 },
 
     { id: 'patients.view', module: 'patients', label: 'Patientenakten ansehen', level: 0 },
-    { id: 'patients.edit', module: 'patients', label: 'Behandlungen eintragen', level: 0 },
+    { id: 'patients.edit', module: 'patients', label: 'Behandlungen und Patientendaten eintragen', level: 0 },
+    { id: 'patients.confidential', module: 'patients', label: 'Vertrauliche medizinische Vermerke', level: 3 },
 
     { id: 'laws.view', module: 'laws', label: 'Gesetzbuch ansehen', level: 0 },
     { id: 'laws.manage', module: 'laws', label: 'Gesetzbuch bearbeiten', level: 4 },
 
     { id: 'qualifications.view', module: 'qualifications', label: 'Qualifikationen ansehen', level: 0 },
-    { id: 'qualifications.manage', module: 'qualifications', label: 'Qualifikationen vergeben', level: 3 },
+    { id: 'qualifications.grant', module: 'qualifications', label: 'Qualifikationen vergeben/entziehen und Prüfungen bewerten', level: 2 },
+    { id: 'qualifications.manage', module: 'qualifications', label: 'Qualifikationen anlegen und verwalten', level: 3 },
 
     { id: 'wiki.view', module: 'wiki', label: 'Wiki lesen', level: 0 },
     { id: 'wiki.edit', module: 'wiki', label: 'Wiki bearbeiten', level: 2 },
+    { id: 'wiki.manage', module: 'wiki', label: 'Wiki verwalten (Startseite, Zugriff, löschen)', level: 3 },
 
     { id: 'faction.settings', module: 'core', label: 'Fraktionseinstellungen ändern', level: 4, critical: true },
     { id: 'faction.ranks', module: 'core', label: 'Ränge und Rechte verwalten', level: 4, critical: true },

@@ -46,11 +46,18 @@ export const TEMPLATES: FactionTemplate[] = [
         match: /mechanic|mechaniker|werkstatt|bennys|benny|lscustoms|ls.?customs|tuner|abschlepp|tow|acls/i,
     },
     {
+        id: 'military',
+        label: 'Militär',
+        color: '#6b8e4e',
+        modules: ['citizens', 'vehicles', 'documents', 'dispatch', 'livemap', 'staff', 'timeclock', 'calendar', 'mail', 'laws', 'qualifications', 'wiki'],
+        match: /army|bundeswehr|military|militär|militaer|marines|navy|air.?force|luftwaffe|nationalgarde|national.?guard|usarmy|soldat|kaserne|bw$/i,
+    },
+    {
         id: 'government',
         label: 'Regierung',
         color: '#3fc6a8',
-        modules: ['citizens', 'documents', 'staff', 'timeclock', 'calendar', 'mail', 'laws', 'wiki'],
-        match: /gov|regierung|mayor|bürgermeister|buergermeister|senat|stadt|army|bundeswehr|military|militär/i,
+        modules: ['citizens', 'vehicles', 'documents', 'staff', 'timeclock', 'calendar', 'mail', 'laws', 'wiki'],
+        match: /gov|regierung|mayor|bürgermeister|buergermeister|senat|stadt/i,
     },
     {
         id: 'custom',

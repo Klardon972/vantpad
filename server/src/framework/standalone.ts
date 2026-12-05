@@ -38,6 +38,10 @@ export function createStandaloneAdapter(pool: Pool, fivemJobs: () => FrameworkJo
             const [r] = await pool.query<Row[]>('SELECT COUNT(*) AS n FROM vp_citizens');
             return Number(r[0].n);
         },
+        async listIdentifiers() {
+            const [rows] = await pool.query<Row[]>('SELECT identifier FROM vp_citizens ORDER BY identifier');
+            return rows.map((r) => String(r.identifier));
+        },
         async searchCitizens(q, limit) {
             const parts = q.trim().split(/\s+/).filter(Boolean).slice(0, 3);
             const where = parts.length ? parts.map(() => '(firstname LIKE ? OR lastname LIKE ? OR phone LIKE ?)').join(' AND ') : '1';

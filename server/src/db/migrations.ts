@@ -877,6 +877,282 @@ export const migrations: Migration[] = [
             `INSERT IGNORE INTO vp_settings (k, v) VALUES ('superuser_groups', '["pl","tl","projektleitung","teamleitung","superadmin"]')`,
         ],
     },
+    {
+        id: 11,
+        name: 'nummern',
+        up: [
+            // Lesbare Bürgernummer „Stb-<num>“ je Framework-Kennung (Framework-Tabellen bleiben unverändert)
+            `CREATE TABLE IF NOT EXISTS vp_citizen_numbers (
+                num INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                identifier VARCHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_identifier (identifier)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
+    {
+        id: 12,
+        name: 'wiki',
+        up: [
+            // Wiki je Fraktion: Seitenbaum (parent_id), Markdown-Inhalt, Zugriff ab Rang, öffentlich für alle Fraktionen
+            `CREATE TABLE IF NOT EXISTS vp_wiki_pages (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                parent_id INT UNSIGNED NULL,
+                title VARCHAR(160) NOT NULL,
+                description VARCHAR(255) NULL,
+                content MEDIUMTEXT NOT NULL,
+                public TINYINT(1) NOT NULL DEFAULT 0,
+                min_grade INT NULL,
+                startpage TINYINT(1) NOT NULL DEFAULT 0,
+                draft TINYINT(1) NOT NULL DEFAULT 0,
+                sort INT NOT NULL DEFAULT 0,
+                creator VARCHAR(64) NOT NULL,
+                creator_name VARCHAR(120) NOT NULL,
+                updated_by_name VARCHAR(120) NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL,
+                KEY idx_faction (faction_id, deleted_at),
+                KEY idx_parent (parent_id),
+                CONSTRAINT fk_wiki_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_wiki_versions (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                page_id INT UNSIGNED NOT NULL,
+                title VARCHAR(160) NOT NULL,
+                description VARCHAR(255) NULL,
+                content MEDIUMTEXT NOT NULL,
+                author VARCHAR(64) NOT NULL,
+                author_name VARCHAR(120) NOT NULL,
+                note VARCHAR(255) NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_page (page_id, id),
+                CONSTRAINT fk_wikiv_page FOREIGN KEY (page_id) REFERENCES vp_wiki_pages(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Lesen für alle mit Personalzugriff, Verwalten für die Leitung (Ränge mit Rechteverwaltung)
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'wiki.view' FROM vp_rank_permissions WHERE perm = 'staff.view'`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'wiki.manage' FROM vp_rank_permissions WHERE perm = 'faction.ranks'`,
+        ],
+    },
+    {
+        id: 13,
+        name: 'qualifikationen',
+        up: [
+            // Qualifikationen je Fraktion mit Voraussetzungen, Antrag, optionaler Prüfung, Ablauf und Verlauf
+            `CREATE TABLE IF NOT EXISTS vp_qualifications (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                abbreviation VARCHAR(16) NOT NULL,
+                title VARCHAR(120) NOT NULL,
+                description VARCHAR(500) NULL,
+                content MEDIUMTEXT NULL,
+                exam_mode ENUM('none','request','direct') NOT NULL DEFAULT 'none',
+                pass_percent TINYINT UNSIGNED NOT NULL DEFAULT 70,
+                time_limit_min SMALLINT UNSIGNED NULL,
+                valid_days SMALLINT UNSIGNED NULL,
+                closed TINYINT(1) NOT NULL DEFAULT 0,
+                created_by_name VARCHAR(120) NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL,
+                KEY idx_faction (faction_id, deleted_at),
+                CONSTRAINT fk_qual_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_requirements (
+                qualification_id INT UNSIGNED NOT NULL,
+                required_id INT UNSIGNED NOT NULL,
+                PRIMARY KEY (qualification_id, required_id),
+                CONSTRAINT fk_qreq_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE,
+                CONSTRAINT fk_qreq_r FOREIGN KEY (required_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_questions (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                qualification_id INT UNSIGNED NOT NULL,
+                sort INT NOT NULL DEFAULT 0,
+                type ENUM('single','multi','yesno','text') NOT NULL,
+                text TEXT NOT NULL,
+                options JSON NULL,
+                answer JSON NULL,
+                points SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+                KEY idx_q (qualification_id, sort),
+                CONSTRAINT fk_qq_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_requests (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                qualification_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                name VARCHAR(120) NOT NULL,
+                comment VARCHAR(500) NULL,
+                status ENUM('pending','accepted','denied','completed','cancelled') NOT NULL DEFAULT 'pending',
+                decided_by_name VARCHAR(120) NULL,
+                decision_comment VARCHAR(500) NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                decided_at DATETIME NULL,
+                KEY idx_q (qualification_id, status),
+                KEY idx_ident (identifier),
+                CONSTRAINT fk_qrq_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_attempts (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                qualification_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                name VARCHAR(120) NOT NULL,
+                status ENUM('running','grading','passed','failed') NOT NULL DEFAULT 'running',
+                answers JSON NULL,
+                grading JSON NULL,
+                auto_points DECIMAL(7,2) NOT NULL DEFAULT 0,
+                manual_points DECIMAL(7,2) NULL,
+                max_points DECIMAL(7,2) NOT NULL DEFAULT 0,
+                graded_by_name VARCHAR(120) NULL,
+                started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                submitted_at DATETIME NULL,
+                graded_at DATETIME NULL,
+                KEY idx_q (qualification_id, status),
+                KEY idx_ident (identifier),
+                CONSTRAINT fk_qat_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_results (
+                qualification_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                name VARCHAR(120) NOT NULL,
+                status ENUM('granted','revoked') NOT NULL,
+                score DECIMAL(5,1) NULL,
+                reason VARCHAR(500) NULL,
+                granted_by_name VARCHAR(120) NOT NULL,
+                granted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at DATETIME NULL,
+                PRIMARY KEY (qualification_id, identifier),
+                KEY idx_ident (identifier),
+                CONSTRAINT fk_qres_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_qualification_activity (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                qualification_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NULL,
+                name VARCHAR(120) NULL,
+                action VARCHAR(32) NOT NULL,
+                actor_name VARCHAR(120) NOT NULL,
+                reason VARCHAR(500) NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_q (qualification_id, id),
+                KEY idx_ident (identifier),
+                CONSTRAINT fk_qact_q FOREIGN KEY (qualification_id) REFERENCES vp_qualifications(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'qualifications.view' FROM vp_rank_permissions WHERE perm = 'staff.view'`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'qualifications.grant' FROM vp_rank_permissions WHERE perm = 'faction.ranks'`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rank_id, 'qualifications.manage' FROM vp_rank_permissions WHERE perm = 'faction.ranks'`,
+        ],
+    },
+    {
+        id: 14,
+        name: 'patienten_auftraege',
+        up: [
+            // Patientenakte: dauerhafte Angaben je Person, Behandlungen, vertrauliche Vermerke je Fraktion
+            `CREATE TABLE IF NOT EXISTS vp_patients (
+                identifier VARCHAR(64) NOT NULL PRIMARY KEY,
+                allergies TEXT NULL,
+                conditions TEXT NULL,
+                medication TEXT NULL,
+                emergency_contact VARCHAR(255) NULL,
+                updated_by VARCHAR(120) NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_treatments (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                treated_at DATETIME NOT NULL,
+                location VARCHAR(120) NULL,
+                postal VARCHAR(10) NULL,
+                reason VARCHAR(255) NOT NULL,
+                findings TEXT NULL,
+                measures TEXT NULL,
+                medication TEXT NULL,
+                severity ENUM('minor','moderate','severe','critical') NOT NULL DEFAULT 'minor',
+                transport ENUM('none','hospital','refused') NOT NULL DEFAULT 'none',
+                staff_key VARCHAR(64) NOT NULL,
+                staff_name VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_patient (identifier, treated_at),
+                KEY idx_faction (faction_id, treated_at),
+                CONSTRAINT fk_treat_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_patient_notes (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                identifier VARCHAR(64) NOT NULL,
+                content TEXT NOT NULL,
+                author_key VARCHAR(64) NOT NULL,
+                author_name VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_patient (faction_id, identifier, created_at),
+                CONSTRAINT fk_pnote_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Aufträge je Fraktion (Werkstatt, Händler, Dienstleister)
+            `CREATE TABLE IF NOT EXISTS vp_orders (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                faction_id INT UNSIGNED NOT NULL,
+                title VARCHAR(150) NOT NULL,
+                description TEXT NULL,
+                customer_identifier VARCHAR(64) NULL,
+                customer_name VARCHAR(120) NULL,
+                plate VARCHAR(16) NULL,
+                status ENUM('open','in_progress','done','paid','cancelled') NOT NULL DEFAULT 'open',
+                assignee VARCHAR(64) NULL,
+                assignee_name VARCHAR(120) NULL,
+                due_date DATE NULL,
+                total DECIMAL(12,2) NOT NULL DEFAULT 0,
+                creator VARCHAR(64) NOT NULL,
+                creator_name VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                paid_at TIMESTAMP NULL,
+                deleted_at TIMESTAMP NULL,
+                KEY idx_faction (faction_id, status, updated_at),
+                KEY idx_customer (customer_identifier),
+                CONSTRAINT fk_order_faction FOREIGN KEY (faction_id) REFERENCES vp_factions(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_order_items (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                order_id INT UNSIGNED NOT NULL,
+                label VARCHAR(150) NOT NULL,
+                qty DECIMAL(10,2) NOT NULL DEFAULT 1,
+                price DECIMAL(12,2) NOT NULL DEFAULT 0,
+                sort INT NOT NULL DEFAULT 0,
+                KEY idx_order (order_id),
+                CONSTRAINT fk_oitem_order FOREIGN KEY (order_id) REFERENCES vp_orders(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            `CREATE TABLE IF NOT EXISTS vp_order_activity (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                order_id INT UNSIGNED NOT NULL,
+                kind ENUM('created','status','assigned','edited','comment') NOT NULL,
+                text TEXT NULL,
+                actor VARCHAR(64) NOT NULL,
+                actor_name VARCHAR(120) NOT NULL,
+                at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_order (order_id, at),
+                CONSTRAINT fk_oact_order FOREIGN KEY (order_id) REFERENCES vp_orders(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Neue Rechte an bestehende Ränge – nur in Fraktionen mit aktivem Modul
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rp.rank_id, x.perm FROM vp_rank_permissions rp
+                JOIN vp_ranks r ON r.id = rp.rank_id JOIN vp_factions f ON f.id = r.faction_id
+                JOIN (SELECT 'patients.view' AS perm UNION ALL SELECT 'patients.edit') x
+                WHERE rp.perm = 'staff.view' AND JSON_CONTAINS(f.modules, '"patients"')`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rp.rank_id, 'patients.confidential' FROM vp_rank_permissions rp
+                JOIN vp_ranks r ON r.id = rp.rank_id JOIN vp_factions f ON f.id = r.faction_id
+                WHERE rp.perm = 'faction.ranks' AND JSON_CONTAINS(f.modules, '"patients"')`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rp.rank_id, x.perm FROM vp_rank_permissions rp
+                JOIN vp_ranks r ON r.id = rp.rank_id JOIN vp_factions f ON f.id = r.faction_id
+                JOIN (SELECT 'orders.view' AS perm UNION ALL SELECT 'orders.edit') x
+                WHERE rp.perm = 'staff.view' AND JSON_CONTAINS(f.modules, '"orders"')`,
+            `INSERT IGNORE INTO vp_rank_permissions (rank_id, perm) SELECT rp.rank_id, 'orders.manage' FROM vp_rank_permissions rp
+                JOIN vp_ranks r ON r.id = rp.rank_id JOIN vp_factions f ON f.id = r.faction_id
+                WHERE rp.perm = 'faction.ranks' AND JSON_CONTAINS(f.modules, '"orders"')`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

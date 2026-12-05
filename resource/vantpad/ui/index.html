@@ -5,10 +5,10 @@
         <title>VantPad</title>
         <style>
             :root {
-                /* Bildschirmgröße wie bisher (max. 1440×900), Gehäuse kommt außen dazu */
-                --bezel: 22px;
-                --screen-w: min(1440px, calc(86vw - 2 * var(--bezel)), calc((84vh - 2 * var(--bezel)) * 1.6));
-                --screen-h: calc(var(--screen-w) / 1.6);
+                /* Größe setzt das Skript in ganzen Pixeln (sonst unscharf); das hier ist nur der Startwert */
+                --bezel: 18px;
+                --tab-w: 1600px;
+                --tab-h: 1000px;
                 --open-ms: 560ms;
             }
             html,
@@ -29,10 +29,12 @@
             /* ------------------------------------------------------------ Gehäuse */
             #tablet {
                 position: absolute;
-                left: 50%;
-                top: 50%;
-                width: var(--screen-w);
-                height: var(--screen-h);
+                /* linke obere Ecke in ganzen Pixeln, kein translate(-50%) → kein Unschärfe durch halbe Pixel */
+                left: var(--tab-x, 0px);
+                top: var(--tab-y, 0px);
+                width: var(--tab-w);
+                height: var(--tab-h);
+                box-sizing: border-box;
                 padding: var(--bezel);
                 border-radius: 34px;
                 background:
@@ -46,17 +48,25 @@
                     0 50px 120px -20px rgba(0, 0, 0, 0.75),
                     0 18px 40px -10px rgba(0, 0, 0, 0.5);
                 transform-origin: 50% 100%;
-                transform: translate(-50%, 110vh) rotateX(28deg) scale(0.92);
+                transform: translateY(110vh) rotateX(28deg) scale(0.92);
                 opacity: 0;
                 transition:
                     transform var(--open-ms) cubic-bezier(0.18, 0.9, 0.22, 1),
                     opacity 220ms ease;
-                will-change: transform;
             }
             body.open #tablet {
-                transform: translate(-50%, -50%) rotateX(0deg) scale(1);
+                transform: translateY(0) rotateX(0deg) scale(1);
                 opacity: 1;
                 pointer-events: auto;
+            }
+            /* Nach der Animation: gar keine Transformation mehr. Sonst rendert Chromium den Inhalt als
+               3D-Ebene (Textur) und die Schrift im Tablet wird unscharf. */
+            body.settled #tablet {
+                transform: none;
+                transition: none;
+            }
+            body.settled #stage {
+                perspective: none;
             }
             body.closing #tablet {
                 transition:
@@ -293,7 +303,7 @@
                     --open-ms: 160ms;
                 }
                 #tablet {
-                    transform: translate(-50%, -46%) scale(0.98);
+                    transform: translateY(24px);
                 }
                 body.closing #tablet {
                     transition: opacity 140ms ease;
@@ -361,6 +371,26 @@
                 this.remove();
             };
 
+            // Größe und Lage in ganzen Pixeln: möglichst groß (94 % Breite, 92 % Höhe), Bildschirm 16:10
+            const BEZEL = 18;
+            function layout() {
+                const maxW = Math.floor(innerWidth * 0.94);
+                const maxH = Math.floor(innerHeight * 0.92);
+                let w = maxW;
+                let h = Math.round((w - 2 * BEZEL) / 1.6 + 22 + 2 * BEZEL);
+                if (h > maxH) {
+                    h = maxH;
+                    w = Math.round((h - 22 - 2 * BEZEL) * 1.6 + 2 * BEZEL);
+                }
+                const st = document.documentElement.style;
+                st.setProperty('--tab-w', `${w}px`);
+                st.setProperty('--tab-h', `${h}px`);
+                st.setProperty('--tab-x', `${Math.round((innerWidth - w) / 2)}px`);
+                st.setProperty('--tab-y', `${Math.round((innerHeight - h) / 2)}px`);
+            }
+            layout();
+            addEventListener('resize', layout);
+
             // Uhr in der Statusleiste
             const tick = () => {
                 const d = new Date();
@@ -415,7 +445,7 @@
 
             function open() {
                 clearTimers();
-                body.classList.remove('closing', 'awake');
+                body.classList.remove('closing', 'awake', 'settled');
                 if (!booted) {
                     showBoot();
                     const showingError = !retry.classList.contains('hidden');
@@ -426,10 +456,15 @@
                 void document.getElementById('tablet').offsetWidth;
                 body.classList.add('open');
                 later(() => body.classList.add('awake'), reduced ? 60 : 300);
+                // Animation fertig → Transformation entfernen (scharfe Darstellung)
+                later(() => body.classList.add('settled'), reduced ? 200 : 620);
                 hideBootWhenReady();
             }
             function close() {
                 clearTimers();
+                // Aus dem ruhenden Zustand zurück in den animierbaren, dann schließen
+                body.classList.remove('settled');
+                void document.getElementById('tablet').offsetWidth;
                 body.classList.add('closing');
                 body.classList.remove('open', 'awake');
                 later(() => body.classList.remove('closing'), 420);
