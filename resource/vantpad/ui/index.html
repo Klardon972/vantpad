@@ -427,22 +427,24 @@
 
             // Größe und Lage in ganzen Pixeln: möglichst groß (94 % Breite, 92 % Höhe), Bildschirm 16:10
             const BEZEL = 18;
-            // Ausrichtung: quer (mittig, groß) oder hochkant (rechts am Rand, Bildschirm 10:16). Bleibt gespeichert.
+            // Ausrichtung: quer (mittig, groß) oder hochkant (rechts am Rand, Bildschirm 3:4). Bleibt gespeichert.
             let portrait = localStorage.getItem('vantpad.orientation') === 'portrait';
             const STATUS = 22;
             function layout() {
                 body.classList.toggle('portrait', portrait);
                 let w, h, x, y;
                 if (portrait) {
-                    const maxH = Math.floor(innerHeight * 0.9);
-                    const maxW = Math.floor(innerWidth * 0.46);
+                    // Bildschirm 3:4 (wie ein hochkant gehaltenes iPad) statt 10:16: deutlich breiter, Inhalte passen nebeneinander
+                    const RATIO = 4 / 3;
+                    const maxH = Math.floor(innerHeight * 0.92);
+                    const maxW = Math.floor(innerWidth * 0.52);
                     h = maxH;
-                    w = Math.round((h - STATUS - 2 * BEZEL) / 1.6 + 2 * BEZEL);
+                    w = Math.round((h - STATUS - 2 * BEZEL) / RATIO + 2 * BEZEL);
                     if (w > maxW) {
                         w = maxW;
-                        h = Math.round((w - 2 * BEZEL) * 1.6 + STATUS + 2 * BEZEL);
+                        h = Math.round((w - 2 * BEZEL) * RATIO + STATUS + 2 * BEZEL);
                     }
-                    x = innerWidth - w - Math.round(innerWidth * 0.115);
+                    x = innerWidth - w - Math.round(innerWidth * 0.06);
                     y = Math.round((innerHeight - h) / 2);
                 } else {
                     const maxW = Math.floor(innerWidth * 0.94);

@@ -122,7 +122,7 @@ local function syncJournal(round)
         end
         VP.remoteRequest('POST', '/api/fivem/offline-sync', { instance = j.instance or '', entries = j.entries }, function(status, body)
             if status ~= 200 or not body then
-                VP.log(('^3Notbetrieb-Daten konnten noch nicht uebertragen werden (%s), neuer Versuch spaeter.^7'):format(tostring(status)))
+                VP.log(("^3Notbetrieb-Daten konnten noch nicht uebertragen werden (%s%s), neuer Versuch spaeter.^7"):format(tostring(status), body and body.error and (": " .. tostring(body.error)) or ""))
                 syncing = false
                 return
             end

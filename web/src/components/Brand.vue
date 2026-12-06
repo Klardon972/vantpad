@@ -25,7 +25,6 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' | 'lg'; emblem?: boolean; sub?: st
     width: 38px;
     height: 38px;
     object-fit: contain;
-    filter: drop-shadow(0 4px 14px color-mix(in oklab, var(--accent) 45%, transparent));
 }
 .words {
     display: grid;
@@ -67,7 +66,6 @@ withDefaults(defineProps<{ size?: 'sm' | 'md' | 'lg'; emblem?: boolean; sub?: st
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.45));
 }
 .sub {
     font-size: 11.5px;

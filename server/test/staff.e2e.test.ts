@@ -213,6 +213,10 @@ describe('Personal', () => {
         // Dashboard zeigt nur Personalwechsel, keine Notizen
         const dash = (await as('chief')('GET', '/api/dashboard')).body;
         expect(dash.staffChanges.every((c: any) => ['hired', 'left', 'promoted', 'demoted'].includes(c.kind))).toBe(true);
+        // Übersicht: eigene Wochenzeit als Zahl, Einsatzliste vorhanden (Modul kann aus sein → leer)
+        expect(typeof dash.me.weekSeconds).toBe('number');
+        expect(Array.isArray(dash.dispatches)).toBe(true);
+        expect(dash.faction).toHaveProperty('motd');
     });
 
     it('Dienstnummer: beim Einstellen festlegen, Prüfung auf doppelt, ändern, beim Entlassen frei; Labels gleich mit', async () => {

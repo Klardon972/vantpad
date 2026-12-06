@@ -280,6 +280,23 @@ local function wantedPlate(plate)
     return wantedPlates[key]
 end
 exports('wantedPlate', wantedPlate)
+-- Prüfen im Spiel: /fahndungscheck            → wie viele Kennzeichen die Fahndungsliste hat
+--                 /fahndungscheck LS 4021    → ob dieses Kennzeichen gesucht wird
+RegisterCommand('fahndungscheck', function(_, args)
+    local n = 0
+    for _ in pairs(wantedPlates) do n = n + 1 end
+    local plate = table.concat(args, ' ')
+    local msg = ('Fahndungsliste: %d Kennzeichen'):format(n)
+    if n == 0 then msg = msg .. ' (leer – Job nicht in Config.RadarJobs, keine Fahndung eingetragen oder Liste noch nicht geladen, bis 30 s)' end
+    if plate ~= '' then
+        local hit = wantedPlate(plate)
+        msg = msg .. (' · %s: %s'):format(plate, hit and ('GESUCHT – ' .. tostring(hit.reason or '')) or 'nicht gesucht')
+    end
+    BeginTextCommandThefeedPost('STRING')
+    AddTextComponentSubstringPlayerName(msg)
+    EndTextCommandThefeedPostTicker(false, true)
+    print('[VantPad] ' .. msg)
+end, false)
 -- Alternative ohne Export: TriggerEvent('vantpad:radarCheck', kennzeichen) → bei Treffer TriggerEvent('vantpad:radarHit', kennzeichen, info)
 local lastHit = {}
 AddEventHandler('vantpad:radarCheck', function(plate)

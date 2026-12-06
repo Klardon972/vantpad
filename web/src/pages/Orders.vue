@@ -606,7 +606,7 @@ const weekLabel = (w: string) => {
     max-width: 44px;
     min-height: 2px;
     border-radius: 6px 6px 2px 2px;
-    background: linear-gradient(180deg, var(--accent-2), var(--accent));
+    background: var(--accent);
 }
 .bar span {
     white-space: nowrap;

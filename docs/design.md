@@ -49,3 +49,10 @@ Der **Dienstausweis** oben in der Seitenleiste: Signet, Wortmarke, darunter die 
 
 ## Bewegung
 Nur auf Handlung: Palette öffnen, Zeile aufklappen, Speichern bestätigt. Einzige Ladeanimation: der Ausweis beim Anmelden.
+
+## Version 3 (Dezember 2026): ruhiger, weniger „KI-Optik“
+- Kein Lichtkegel und kein Korn im Hintergrund, keine Verläufe auf Knöpfen, Ausweis, Navigation und Kopfleiste.
+- Unbounded nur noch für die Wortmarke. Seitentitel, Kennzahlen und Uhr in Instrument Sans.
+- Chips mit Umriss statt grauer Pillen; Auswahlfläche (`--surface-3`) leicht violett getönt statt grau.
+- Übersicht als Dienststellen-Seite: Kennzahlenleiste, Tagesmeldung, offene Einsätze und Dienstliste als Tabellen, rechts Bestätigungen und Personalbewegungen.
+- Hochkant-Tablet im Spiel: Seitenverhältnis 3:4 (bei 1920×1080 etwa 700×935).

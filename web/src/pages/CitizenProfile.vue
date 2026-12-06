@@ -167,11 +167,8 @@ const tabs = computed(() =>
     gap: var(--s5);
     padding: var(--s5);
     border-radius: var(--r-lg);
-    background:
-        repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in oklab, var(--accent) 3%, transparent) 14px 15px),
-        linear-gradient(135deg, color-mix(in oklab, var(--accent) 10%, var(--surface)), var(--surface) 55%);
+    background: var(--surface);
     border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow);
     margin-bottom: var(--s4);
 }
 .photo img {
@@ -190,9 +187,9 @@ const tabs = computed(() =>
     border-radius: var(--r);
     display: grid;
     place-items: center;
-    background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
+    background: var(--bg-tint);
     border: 1px solid var(--line-strong);
-    font: 600 30px var(--display);
+    font: 600 30px var(--font);
     color: var(--text-2);
 }
 .idbody {
@@ -307,7 +304,7 @@ const tabs = computed(() =>
     font-weight: 550;
 }
 .stats b {
-    font: 500 18px var(--display);
+    font: 650 18px var(--font);
 }
 .stats b.warn {
     color: var(--warn);

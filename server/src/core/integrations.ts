@@ -161,7 +161,8 @@ export async function syncZones(ctx: AppContext, zones: { id: string; x: number;
         const name = `Sperrzone${z.reason ? `: ${z.reason}` : ''}`.slice(0, 80);
         const [ex] = await pool.query<Row[]>('SELECT id FROM vp_map_markers WHERE ext_key = ? AND deleted_at IS NULL', [key]);
         if (ex[0]) {
-            await pool.query('UPDATE vp_map_markers SET x = ?, y = ?, radius = ?, name = ? WHERE id = ?', [z.x, z.y, Math.round(z.radius), name, ex[0].id]);
+            // Ablauf bei jeder Meldung erneuern: solange das Script die Zone meldet, bleibt sie sichtbar
+            await pool.query('UPDATE vp_map_markers SET x = ?, y = ?, radius = ?, name = ?, expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 HOUR) WHERE id = ?', [z.x, z.y, Math.max(5, Math.round(z.radius)), name, ex[0].id]);
         } else {
             // Sperrzonen sind für alle Fraktionen mit Livemap sichtbar (öffentlich), Ablauf nach 12 h als Sicherheitsnetz
             await pool.query(

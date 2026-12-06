@@ -104,7 +104,7 @@ const maxCat = computed(() => Math.max(1, ...(s.value?.byCategory ?? []).map((c:
     border: 1px solid var(--line);
 }
 .v {
-    font: 500 32px var(--display);
+    font: 650 28px var(--font);
 }
 .l {
     color: var(--text-2);

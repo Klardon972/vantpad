@@ -1,5 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { authenticate } from '../core/auth.js';
+import { OPEN } from '../core/dispatch.js';
+import { getEmdState } from '../core/integrations.js';
+import { nearestPostal } from '../core/postals.js';
 import type { AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 
@@ -18,6 +21,8 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
             const [m] = await pool.query<Row[]>('SELECT COUNT(*) AS n FROM vp_members WHERE faction_id = ? AND left_at IS NULL', [faction.id]);
             const [ranks] = await pool.query<Row[]>('SELECT grade, label FROM vp_ranks WHERE faction_id = ? ORDER BY grade DESC', [faction.id]);
             const inFaction = online.filter((p) => p.job === faction.job);
+            // Funkrufname aus Emergency Dispatch, falls jemand ein Fahrzeug besetzt hat
+            const emdCallsign = new Map((getEmdState(ctx)?.units ?? []).map((u) => [u.source, u.callsign]));
             // Wer ist gerade da: Namen aus dem Framework, sortiert nach Dienst und Rang
             const roster = [];
             for (const p of inFaction) {
@@ -29,6 +34,8 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
                     rank: ranks.find((r) => Number(r.grade) === p.grade)?.label ?? `Stufe ${p.grade}`,
                     onDuty: p.onDuty,
                     inVehicle: p.inVehicle,
+                    postal: p.hidden ? null : (nearestPostal(p.x, p.y)?.code ?? null),
+                    callsign: emdCallsign.get(p.source) ?? null,
                 });
             }
             roster.sort((a, b) => Number(b.onDuty) - Number(a.onDuty) || b.grade - a.grade);
@@ -41,6 +48,10 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
                 onDuty: inFaction.filter((p) => p.onDuty).length,
                 maxGrade: Number(ranks[0]?.grade ?? 0),
                 roster: access.perms.has('staff.view') ? roster : [],
+                motd: String((faction.settings as any)?.motd ?? '') || null,
+                motdBy: ((faction.settings as any)?.motdBy as string) ?? null,
+                motdAt: ((faction.settings as any)?.motdAt as string) ?? null,
+                radio: String((faction.settings as any)?.radio ?? '') || null,
             };
             if (access.perms.has('staff.view')) {
                 [history] = await pool.query<Row[]>("SELECT * FROM vp_member_history WHERE faction_id = ? AND kind IN ('hired','left','promoted','demoted') ORDER BY at DESC, id DESC LIMIT 8", [faction.id]);
@@ -53,6 +64,29 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
         const [auto] = access.superadmin
             ? await pool.query<Row[]>("SELECT id, at, action, data, faction_id FROM vp_audit WHERE actor_type IN ('automation','fivem') ORDER BY id DESC LIMIT 6")
             : [[] as Row[]];
+
+        // Offene Einsätze der eigenen Fraktion (nur mit Leitstellen-Recht)
+        let dispatches: { id: number; message: string; status: string; postal: string | null; createdAt: unknown; units: number }[] = [];
+        if (faction && (access.superadmin || access.perms.has('dispatch.view')) && faction.modules.includes('dispatch')) {
+            const [d] = await pool.query<Row[]>(
+                `SELECT d.id, d.message, d.status, d.postal, d.created_at, (SELECT COUNT(*) FROM vp_dispatch_units u WHERE u.dispatch_id = d.id) AS units
+                 FROM vp_dispatches d WHERE d.status IN (${OPEN.map(() => '?').join(',')})
+                 AND EXISTS (SELECT 1 FROM vp_dispatch_targets t WHERE t.dispatch_id = d.id AND t.faction_id = ?) ORDER BY d.created_at DESC LIMIT 6`,
+                [...OPEN, faction.id],
+            );
+            dispatches = d.map((r) => ({ id: Number(r.id), message: String(r.message), status: String(r.status), postal: r.postal ?? null, createdAt: r.created_at, units: Number(r.units) }));
+        }
+
+        // Eigene Dienstzeit dieser Woche (Montag bis jetzt)
+        let myWeek: number | null = null;
+        if (faction && access.identifier) {
+            const [w] = await pool.query<Row[]>(
+                `SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND, GREATEST(started_at, DATE_SUB(CURRENT_DATE, INTERVAL WEEKDAY(CURRENT_DATE) DAY)), COALESCE(ended_at, CURRENT_TIMESTAMP))), 0) AS s
+                 FROM vp_timeclock WHERE faction_id = ? AND identifier = ? AND COALESCE(ended_at, CURRENT_TIMESTAMP) > DATE_SUB(CURRENT_DATE, INTERVAL WEEKDAY(CURRENT_DATE) DAY)`,
+                [faction.id, access.identifier],
+            );
+            myWeek = Number(w[0]?.s ?? 0);
+        }
 
         const adapter = ctx.adapter;
         const names = new Map<string, string>();
@@ -68,7 +102,9 @@ export function dashboardRoutes(app: FastifyInstance, ctx: AppContext) {
                 rank: access.rank,
                 online: !!me,
                 onDuty: me?.onDuty ?? false,
+                weekSeconds: myWeek,
             },
+            dispatches,
             faction: factionInfo,
             staffChanges: history.map((h) => ({
                 at: h.at,

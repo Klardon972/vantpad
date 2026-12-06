@@ -198,8 +198,7 @@ function isActive(to: string) {
     flex-direction: column;
     gap: var(--s4);
     padding: var(--s4) var(--s3) var(--s3);
-    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 6%, var(--glass)), var(--glass) 40%);
-    backdrop-filter: blur(22px) saturate(150%);
+    background: var(--surface);
     border-right: 1px solid var(--line);
     min-height: 0;
 }
@@ -215,23 +214,20 @@ function isActive(to: string) {
     gap: 12px;
     padding: 12px 12px 10px 16px;
     border-radius: var(--r);
-    background:
-        linear-gradient(135deg, color-mix(in oklab, var(--fc) 16%, transparent), transparent 60%),
-        var(--surface);
-    border: 1px solid color-mix(in oklab, var(--fc) 22%, var(--line));
-    box-shadow: var(--shadow);
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
     overflow: hidden;
     transition: border-color 0.15s;
 }
 .idcard:hover {
-    border-color: color-mix(in oklab, var(--fc) 45%, var(--line));
+    border-color: color-mix(in oklab, var(--text) 22%, transparent);
 }
 .stripe {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
-    width: 4px;
+    width: 3px;
     background: var(--fc);
 }
 .id-top {
@@ -243,13 +239,12 @@ function isActive(to: string) {
     width: 38px;
     height: 38px;
     flex: none;
-    border-radius: 10px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
-    font: 700 13px var(--display);
-    background: color-mix(in oklab, var(--fc) 25%, var(--surface-2));
-    color: color-mix(in oklab, var(--fc) 35%, #fff);
-    border: 1px solid color-mix(in oklab, var(--fc) 40%, transparent);
+    font: 650 13px var(--font);
+    background: color-mix(in oklab, var(--fc) 18%, var(--surface));
+    color: var(--text);
 }
 .id-who {
     min-width: 0;
@@ -274,7 +269,7 @@ function isActive(to: string) {
     justify-content: space-between;
     gap: 8px;
     padding-top: 9px;
-    border-top: 1px dashed var(--line-strong);
+    border-top: 1px solid var(--line);
     font-size: 12px;
 }
 .id-rank {
@@ -327,9 +322,9 @@ nav {
     color: var(--text);
 }
 .nav-item.active {
-    background: linear-gradient(90deg, var(--accent-soft), transparent);
+    background: var(--surface-3);
     color: var(--text);
-    box-shadow: inset 2px 0 0 var(--accent);
+    font-weight: 600;
 }
 .nav-item.active :deep(svg) {
     color: var(--accent-2);
@@ -367,11 +362,10 @@ nav {
     flex: none;
     padding: 0 var(--s6);
     border-bottom: 1px solid var(--line);
-    background: color-mix(in oklab, var(--bg) 60%, transparent);
-    backdrop-filter: blur(14px);
+    background: var(--bg);
 }
 .tb-title {
-    font: 600 15px var(--display);
+    font: 650 15px var(--font);
     min-width: 160px;
 }
 .search-trigger {
@@ -418,7 +412,7 @@ kbd {
     line-height: 1.15;
 }
 .time {
-    font: 600 15px var(--display);
+    font: 600 15px var(--font);
 }
 .date {
     font-size: 11.5px;

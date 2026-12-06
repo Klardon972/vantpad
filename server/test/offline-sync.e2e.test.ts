@@ -146,6 +146,11 @@ describe('Übertragung nach dem Notbetrieb', () => {
         const bad = { id: 99, method: 'POST', url: '/api/fivem/players', body: '{}', createdId: null, license: 'license:bbbb2222', identifier: null, createdAt: new Date().toISOString() };
         const r = await srv.call('POST', '/api/fivem/offline-sync', { instance: 'fremd', entries: [bad] }, sv);
         expect(r.body.results).toEqual([{ id: 99, status: 'failed', result: 'nicht erlaubt' }]);
+        // So schickt es die Lua-Resource: json.encode lässt leere Felder (nil) ganz weg
+        const { createdId, identifier, ...fromLua } = bad;
+        const r2 = await srv.call('POST', '/api/fivem/offline-sync', { instance: 'fremd', entries: [fromLua] }, sv);
+        expect(r2.status).toBe(200);
+        expect(r2.body.results).toEqual([{ id: 99, status: 'failed', result: 'nicht erlaubt' }]);
     });
 
     it('rewriteIds schreibt verschachtelte Nummern um', async () => {

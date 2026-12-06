@@ -66,10 +66,11 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
             id: z.number().int().positive(),
             method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']),
             url: z.string().startsWith('/api/').max(500),
-            body: z.string().max(2_000_000).nullable(),
-            createdId: z.string().max(64).nullable(),
+            // Lua (json.encode) lässt nil-Felder ganz weg → fehlend = null
+            body: z.string().max(2_000_000).nullish().transform((v) => v ?? null),
+            createdId: z.string().max(64).nullish().transform((v) => v ?? null),
             license: z.string().min(5).max(64),
-            identifier: z.string().max(64).nullable(),
+            identifier: z.string().max(64).nullish().transform((v) => v ?? null),
             createdAt: z.string(),
         });
         const body = z.object({ instance: z.string().max(64), entries: z.array(entrySchema).max(200) }).parse(req.body);

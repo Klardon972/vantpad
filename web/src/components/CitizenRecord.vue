@@ -239,7 +239,7 @@ const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', '0+', '0-'];
     font-weight: 550;
 }
 .fv {
-    font: 500 20px var(--display);
+    font: 650 20px var(--font);
 }
 .fv.warn {
     color: var(--warn);

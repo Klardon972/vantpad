@@ -355,7 +355,7 @@ void del;
     border: 1px solid var(--line);
 }
 .v {
-    font: 500 26px var(--display);
+    font: 650 24px var(--font);
 }
 .l {
     color: var(--text-2);
