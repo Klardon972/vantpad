@@ -35,6 +35,8 @@ const displayName = computed(() => {
     const c = me.value?.citizen;
     return c ? `${c.firstname} ${c.lastname}` : (me.value?.account.username ?? '');
 });
+// Ausweis führt im Browser bei mehreren Charakteren zur Charakterwahl, sonst zu den Einstellungen
+const idcardTo = computed(() => ((me.value?.characters.length ?? 0) > 1 ? { path: '/characters', query: { next: route.fullPath } } : '/settings'));
 const presence = computed(() => {
     const p = me.value?.presence;
     if (!me.value?.citizen) return { cls: '', text: me.value?.account.superadmin ? 'Verwaltung' : 'Kein Charakter' };
@@ -101,7 +103,7 @@ function isActive(to: string) {
             <router-link to="/" class="brandlink"><Brand sub="VantPad" /></router-link>
 
             <!-- Dienstausweis -->
-            <router-link to="/settings" class="idcard" :style="{ '--fc': me.faction?.color ?? 'var(--accent)' }">
+            <router-link :to="idcardTo" class="idcard" :title="me.characters.length > 1 ? 'Charakter wechseln' : 'Einstellungen'" :style="{ '--fc': me.faction?.color ?? 'var(--accent)' }">
                 <div class="stripe" />
                 <div class="id-top">
                     <div class="avatar">{{ initials }}</div>

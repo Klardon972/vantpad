@@ -1225,6 +1225,22 @@ export const migrations: Migration[] = [
             `ALTER TABLE vp_map_markers ADD COLUMN IF NOT EXISTS category VARCHAR(20) NULL`,
         ],
     },
+    {
+        id: 19,
+        name: 'konten',
+        up: [
+            // Registrierungs- und Passwort-Tokens aus dem Spiel (/vantpad), nur als Hash, einmal verwendbar
+            `CREATE TABLE IF NOT EXISTS vp_account_tokens (
+                token_hash CHAR(64) NOT NULL PRIMARY KEY,
+                account_id INT UNSIGNED NOT NULL,
+                kind ENUM('register','reset') NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP NOT NULL,
+                KEY idx_account (account_id, kind),
+                CONSTRAINT fk_acctoken_account FOREIGN KEY (account_id) REFERENCES vp_accounts(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

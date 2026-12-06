@@ -8,6 +8,14 @@ set vantpad_token "<Server-Token aus der VantPad-Einrichtung>"
 ensure vantpad
 ```
 
+## Befehle im Spiel
+
+- **F5** oder `/tablet`: Tablet öffnen (Taste in den GTA-Einstellungen änderbar, Befehl `Config.TabletCommand`)
+- `/vantpad`: Konto. Ohne Konto erscheint ein Registrierungstoken (30 Minuten gültig, einmal verwendbar), mit Konto der
+  Benutzername zum Kopieren und „Passwort vergessen“ für einen Token zum Zurücksetzen (Befehl `Config.AccountCommand`)
+- Im Browser: „Registrieren“ (Token, Benutzername, Passwort) bzw. „Passwort vergessen“ (Token, neues Passwort zweimal).
+  Das Konto gilt für alle Charaktere; mit mehreren Charakteren wählt man nach der Anmeldung aus, Rechte richten sich nach dessen Job und Rang.
+
 ## Notbetrieb
 
 Ist der VantPad-Server nicht erreichbar (3 Versuche im Abstand von 10 s), startet die Resource VantPad selbst im

@@ -69,7 +69,7 @@ describe('Übertragung nach dem Notbetrieb', () => {
         const chief = await srv.login('aaaa1111');
         await srv.call('POST', '/api/documents', { title: 'Alt 1', content: 'x' }, chief);
         await srv.call('POST', '/api/documents', { title: 'Alt 2', content: 'x' }, chief);
-    });
+    }, 120_000); // zwei komplette Einrichtungen; unter Last (alle Tests parallel) dauert das
     afterAll(async () => {
         for (const i of [fb, srv]) {
             await i?.app?.close();

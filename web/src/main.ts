@@ -12,6 +12,7 @@ const router = createRouter({
         { path: '/setup', component: () => import('./pages/Setup.vue'), meta: { bare: true } },
         { path: '/login', component: () => import('./pages/Login.vue'), meta: { bare: true } },
         { path: '/ingame', component: () => import('./pages/Ingame.vue'), meta: { bare: true } },
+        { path: '/characters', component: () => import('./pages/Characters.vue'), meta: { bare: true, auth: true } },
         { path: '/', component: () => import('./pages/Dashboard.vue') },
         { path: '/citizens', component: () => import('./pages/Citizens.vue') },
         {
@@ -73,9 +74,13 @@ router.beforeEach(async (to) => {
         const h = await get('/api/health').catch(() => null);
         if (h && !h.setupComplete && to.path !== '/setup') return '/setup';
     }
-    if (to.meta.bare) return true;
+    if (to.meta.bare && !to.meta.auth) return true;
     if (!session.loaded) await loadMe();
     if (!session.me) return { path: '/login', query: { next: to.fullPath } };
+    // Web-Anmeldung mit mehreren Charakteren und noch keinem gewählt → erst auswählen
+    if (to.path !== '/characters' && !session.me.citizen && !session.me.account.ingame && session.me.characters.length > 1 && !session.me.account.superuser) {
+        return { path: '/characters', query: { next: to.fullPath } };
+    }
     return true;
 });
 

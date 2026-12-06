@@ -11,7 +11,9 @@ Config = {}
 
 -- Taste für das Tablet (Spieler können sie in den GTA-Einstellungen ändern)
 Config.TabletKey = 'F5'
-Config.TabletCommand = 'vantpad'
+Config.TabletCommand = 'tablet'
+-- Konto: zeigt den Benutzernamen bzw. einen Registrierungstoken, dort auch „Passwort vergessen“
+Config.AccountCommand = 'vantpad'
 -- Spielfigur hält beim Öffnen ein Tablet in der Hand (Animation + Prop)
 Config.TabletProp = true
 

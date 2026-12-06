@@ -34,7 +34,15 @@ export interface Me {
     presence: { online: boolean; onDuty: boolean };
     perms: string[];
     modules: string[];
-    characters: { identifier: string; firstname: string; lastname: string; job: string; jobGrade: number }[];
+    characters: {
+        identifier: string;
+        firstname: string;
+        lastname: string;
+        job: string;
+        jobGrade: number;
+        faction: { label: string; color: string } | null;
+        rank: string | null;
+    }[];
     framework: string;
 }
 

@@ -81,11 +81,11 @@ async function pickChar(identifier: string | null) {
         <section v-if="session.me?.characters.length" class="row top">
             <div>
                 <h2>Charakter</h2>
-                <p class="muted">Im Web wählst du, mit welchem Charakter du arbeitest. Im Spiel geschieht das automatisch.</p>
+                <p class="muted">Im Browser wählst du, mit welchem Charakter du arbeitest. Fraktion und Rechte richten sich nach ihm. Im Spiel geschieht das automatisch.</p>
             </div>
             <ul class="order">
                 <li v-for="c in session.me.characters" :key="c.identifier">
-                    <span class="grow">{{ c.firstname }} {{ c.lastname }} <span class="faint">· {{ c.job }}</span></span>
+                    <span class="grow">{{ c.firstname }} {{ c.lastname }} <span class="faint">· {{ c.faction ? c.faction.label + (c.rank ? ', ' + c.rank : '') : c.job }}</span></span>
                     <span v-if="session.me.citizen?.identifier === c.identifier" class="chip accent">aktiv</span>
                     <button v-else class="btn sm" @click="pickChar(c.identifier)">Wählen</button>
                 </li>

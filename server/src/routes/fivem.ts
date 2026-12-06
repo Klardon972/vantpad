@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
+import { ACCOUNT_TOKEN_MINUTES, createAccountToken } from '../core/accounts.js';
 import { accountForLicense, newToken, rememberGroups, safeEqual, sha256 } from '../core/auth.js';
 import { syncWithFramework } from '../core/factions.js';
 import { learnModels, modelsToResolve } from '../core/vehicles.js';
@@ -104,6 +105,25 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
             body.identifier,
         ]);
         return { token };
+    });
+
+    /**
+     * /vantpad im Spiel: registriert → Benutzername; noch nicht → Registrierungstoken.
+     * action 'reset' (Passwort vergessen) → Token zum Zurücksetzen. Ein neuer Token ersetzt den alten.
+     */
+    app.post('/api/fivem/account', async (req) => {
+        guard(req);
+        const body = z
+            .object({ license: z.string().min(5).max(64), action: z.enum(['info', 'reset']).default('info'), groups: z.array(z.string().max(40)).max(20).optional() })
+            .parse(req.body);
+        const acc = await accountForLicense(ctx, body.license);
+        if (body.groups) await rememberGroups(ctx, body.license, body.groups);
+        const [r] = await ctx.requirePool().query<Row[]>('SELECT username FROM vp_accounts WHERE id = ?', [acc.id]);
+        const username = (r[0]?.username as string) ?? null;
+        const url = ctx.config.publicUrl || null;
+        if (!username) return { registered: false, token: await createAccountToken(ctx, acc.id, 'register'), minutes: ACCOUNT_TOKEN_MINUTES, url };
+        if (body.action === 'reset') return { registered: true, username, token: await createAccountToken(ctx, acc.id, 'reset'), minutes: ACCOUNT_TOKEN_MINUTES, url };
+        return { registered: true, username, url };
     });
 
     const playerSchema = z.object({

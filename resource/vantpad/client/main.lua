@@ -118,6 +118,33 @@ end
 RegisterCommand(Config.TabletCommand, toggle, false)
 RegisterKeyMapping(Config.TabletCommand, 'VantPad-Tablet öffnen', 'keyboard', Config.TabletKey)
 
+-- ------------------------------------------------------------------ Konto (/vantpad)
+local accountOpen = false
+if Config.AccountCommand then
+    RegisterCommand(Config.AccountCommand, function()
+        TriggerServerEvent('vantpad:account', 'info')
+    end, false)
+end
+
+RegisterNetEvent('vantpad:account', function(data)
+    accountOpen = true
+    SetNuiFocus(true, true)
+    SetNuiFocusKeepInput(false)
+    SendNUIMessage({ type = 'account', data = data })
+end)
+
+RegisterNUICallback('accountReset', function(_, cb)
+    TriggerServerEvent('vantpad:account', 'reset')
+    cb({})
+end)
+
+RegisterNUICallback('accountClose', function(_, cb)
+    accountOpen = false
+    -- Fokus nur freigeben, wenn das Tablet nicht offen ist
+    if not open then SetNuiFocus(false, false) end
+    cb({})
+end)
+
 -- Notbetrieb: Anfragen aus der Oberflaeche (https://<resource>/fbapi) an den Server weiterreichen
 local fbPending, fbNext = {}, 0
 RegisterNUICallback('fbapi', function(data, cb)

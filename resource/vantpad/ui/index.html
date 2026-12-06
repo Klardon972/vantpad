@@ -344,6 +344,107 @@
             .hidden {
                 display: none !important;
             }
+            /* ------------------------------------------------------------ Konto (/vantpad) */
+            #account {
+                position: absolute;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                background: rgba(5, 6, 8, 0.45);
+                pointer-events: auto;
+                z-index: 10;
+            }
+            #account .box {
+                width: 440px;
+                box-sizing: border-box;
+                padding: 22px 24px 20px;
+                border-radius: 12px;
+                background: #14161a;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8);
+                color: #e6e9ee;
+                font: 14px/1.5 'Segoe UI', system-ui, sans-serif;
+            }
+            #account h2 {
+                margin: 0 0 4px;
+                font-size: 17px;
+                font-weight: 600;
+            }
+            #account p {
+                margin: 0 0 14px;
+                color: #a3abb7;
+                font-size: 13px;
+            }
+            #account .k {
+                font-size: 12px;
+                color: #7d8592;
+                margin-bottom: 4px;
+            }
+            #account .copyrow {
+                display: flex;
+                gap: 8px;
+                margin-bottom: 14px;
+            }
+            #account .val {
+                flex: 1;
+                display: flex;
+                align-items: center;
+                height: 40px;
+                padding: 0 12px;
+                border-radius: 7px;
+                background: #0b0c0e;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                font: 600 16px 'Segoe UI', system-ui, sans-serif;
+                letter-spacing: 0.04em;
+                user-select: all;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            #account .val.token {
+                font-family: Consolas, 'Cascadia Mono', monospace;
+                letter-spacing: 0.12em;
+                font-size: 18px;
+            }
+            #account button {
+                height: 40px;
+                padding: 0 14px;
+                border-radius: 7px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                background: #1d2127;
+                color: #e6e9ee;
+                font: 600 13px 'Segoe UI', system-ui, sans-serif;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            #account button:hover {
+                background: #262b33;
+            }
+            #account button.primary {
+                background: #8b5cf6;
+                border-color: #8b5cf6;
+                color: #fff;
+            }
+            #account .acts {
+                display: flex;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 4px;
+            }
+            #account .steps {
+                margin: 0 0 14px;
+                padding-left: 18px;
+                color: #a3abb7;
+                font-size: 13px;
+            }
+            #account .err {
+                color: #f87171;
+            }
+            #account .ok {
+                color: #4ade80;
+                font-size: 12px;
+                margin: -8px 0 10px;
+            }
             @media (prefers-reduced-motion: reduce) {
                 :root {
                     --open-ms: 160ms;
@@ -408,6 +509,7 @@
                 </div>
             </div>
         </div>
+        <div id="account" class="hidden"><div class="box" id="accountBox"></div></div>
         <script>
             const res = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'vantpad';
             const nui = (name, data) => fetch(`https://${res}/${name}`, { method: 'POST', body: JSON.stringify(data || {}) }).catch(() => {});
@@ -596,6 +698,8 @@
                 } else if (d.type === 'vantpad:call' && d.number) {
                     // Telefonnummer angeklickt: Client schließt das Tablet und ruft über das Handy an
                     nui('call', { number: String(d.number).slice(0, 20) });
+                } else if (d.type === 'account') {
+                    showAccount(d.data || {});
                 } else if (d.type === 'vantpad:close') {
                     // Nachricht aus der Weboberfläche (Esc)
                     nui('close');
@@ -604,6 +708,71 @@
 
             $('rotate').onclick = rotate;
 
+            // ------------------------------------------------------------ Konto (/vantpad)
+            const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+            function copyText(text, btn) {
+                const done = () => {
+                    btn.textContent = 'Kopiert';
+                    setTimeout(() => (btn.textContent = 'Kopieren'), 1600);
+                };
+                // In FiveM fehlt navigator.clipboard oft → klassischer Weg über ein Textfeld
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                let ok = false;
+                try {
+                    ok = document.execCommand('copy');
+                } catch {}
+                ta.remove();
+                if (ok) return done();
+                navigator.clipboard?.writeText(text).then(done, () => {});
+            }
+            function closeAccount() {
+                $('account').classList.add('hidden');
+                nui('accountClose');
+            }
+            function showAccount(d) {
+                const box = $('accountBox');
+                const where = d.url ? `<b>${esc(d.url)}</b>` : 'VantPad im Browser';
+                const copyRow = (label, value, cls) =>
+                    `<div class="k">${label}</div><div class="copyrow"><div class="val ${cls || ''}">${esc(value)}</div><button data-copy="${esc(value)}">Kopieren</button></div>`;
+                if (d.error) {
+                    box.innerHTML = `<h2>VantPad-Konto</h2><p class="err">${esc(d.error)}</p><div class="acts"><span></span><button data-close>Schließen</button></div>`;
+                } else if (!d.registered) {
+                    box.innerHTML =
+                        `<h2>Für VantPad registrieren</h2><p>Du hast noch kein VantPad-Konto. Damit meldest du dich im Browser an, für alle deine Charaktere.</p>` +
+                        copyRow('Registrierungstoken', d.token, 'token') +
+                        `<ol class="steps"><li>Öffne ${where} und wähle „Registrieren“.</li><li>Gib den Token ein, wähle Benutzername und Passwort.</li><li>Der Token gilt ${esc(d.minutes)} Minuten und nur einmal.</li></ol>` +
+                        `<div class="acts"><span></span><button class="primary" data-close>Fertig</button></div>`;
+                } else if (d.token) {
+                    box.innerHTML =
+                        `<h2>Neues Passwort</h2><p>Gib diesen Token bei ${where} unter „Passwort vergessen“ ein und lege ein neues Passwort fest. Er gilt ${esc(d.minutes)} Minuten.</p>` +
+                        copyRow('Benutzername', d.username) +
+                        copyRow('Token für neues Passwort', d.token, 'token') +
+                        `<div class="acts"><span></span><button class="primary" data-close>Fertig</button></div>`;
+                } else {
+                    box.innerHTML =
+                        `<h2>Dein VantPad-Konto</h2><p>Melde dich bei ${where} mit diesem Benutzernamen und deinem Passwort an.</p>` +
+                        copyRow('Benutzername', d.username) +
+                        `<div class="acts"><button data-reset>Passwort vergessen</button><button class="primary" data-close>Schließen</button></div>`;
+                }
+                $('account').classList.remove('hidden');
+            }
+            $('accountBox').addEventListener('click', (e) => {
+                const b = e.target.closest('button');
+                if (!b) return;
+                if (b.hasAttribute('data-copy')) copyText(b.getAttribute('data-copy'), b);
+                else if (b.hasAttribute('data-close')) closeAccount();
+                else if (b.hasAttribute('data-reset')) {
+                    b.disabled = true;
+                    b.textContent = 'Wird erstellt …';
+                    nui('accountReset');
+                }
+            });
+
             retry.onclick = () => {
                 msgText.textContent = 'Verbinde mit VantPad…';
                 retry.classList.add('hidden');
@@ -611,6 +780,7 @@
             };
 
             document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !$('account').classList.contains('hidden')) return closeAccount();
                 if (e.key === 'Escape') nui('close');
                 if (e.key === 'F6') rotate();
             });

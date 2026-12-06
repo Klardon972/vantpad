@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
-import { accountForLicense, authenticate, createSession, getSession, sha256, verifyPassword } from '../core/auth.js';
+import { checkAccountToken, dropAccountToken } from '../core/accounts.js';
+import { accountForLicense, authenticate, createSession, getSession, hashPassword, sha256, verifyPassword } from '../core/auth.js';
 import { MODULES, PERMISSIONS } from '../core/permissions.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -19,6 +20,36 @@ function limit(ip: string) {
 }
 
 export function authRoutes(app: FastifyInstance, ctx: AppContext) {
+    /** Charakter für eine neue Web-Sitzung: der zuletzt genutzte (falls noch vorhanden), sonst bei genau einem Charakter dieser. */
+    async function startCharacter(accountId: number): Promise<string | null> {
+        const [r] = await ctx.requirePool().query<Row[]>('SELECT license, last_char FROM vp_accounts WHERE id = ?', [accountId]);
+        const license = r[0]?.license as string | null;
+        if (!license || !ctx.adapter) return (r[0]?.last_char as string) ?? null;
+        const chars = await ctx.adapter.charactersOf(license);
+        if (chars.some((c) => c.identifier === r[0].last_char)) return String(r[0].last_char);
+        return chars.length === 1 ? chars[0].identifier : null;
+    }
+
+    /** Charaktere mit Fraktion und Rang, damit man bei der Auswahl sieht, mit welchen Rechten man arbeitet. */
+    async function describeCharacters(chars: { identifier: string; firstname: string; lastname: string; job: string; jobGrade: number }[]) {
+        if (!chars.length) return [];
+        const pool = ctx.requirePool();
+        const jobs = [...new Set(chars.map((c) => c.job))];
+        const [f] = await pool.query<Row[]>(
+            `SELECT f.job, f.label, f.color, r.grade, r.label AS rank FROM vp_factions f LEFT JOIN vp_ranks r ON r.faction_id = f.id
+             WHERE f.enabled = 1 AND f.job IN (${jobs.map(() => '?').join(',')})`,
+            jobs,
+        );
+        return chars.map((c) => {
+            const mine = f.filter((x) => x.job === c.job);
+            return {
+                ...c,
+                faction: mine[0] ? { label: String(mine[0].label), color: String(mine[0].color) } : null,
+                rank: (mine.find((x) => Number(x.grade) === c.jobGrade)?.rank as string) ?? null,
+            };
+        });
+    }
+
     app.post('/api/auth/login', async (req) => {
         limit(req.ip);
         const body = z.object({ username: z.string().min(1), password: z.string().min(1) }).parse(req.body);
@@ -28,9 +59,48 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
         if (!acc?.password_hash || !(await verifyPassword(acc.password_hash, body.password))) {
             throw new HttpError(401, 'Benutzername oder Passwort ist falsch.');
         }
-        const [last] = await pool.query<Row[]>('SELECT last_char FROM vp_accounts WHERE id = ?', [acc.id]);
-        const token = await createSession(ctx, Number(acc.id), last[0]?.last_char ?? null, false);
+        const token = await createSession(ctx, Number(acc.id), await startCharacter(Number(acc.id)), false);
         return { token };
+    });
+
+    const usernameSchema = z
+        .string()
+        .trim()
+        .min(3, 'Der Benutzername braucht mindestens 3 Zeichen.')
+        .max(24, 'Der Benutzername darf höchstens 24 Zeichen haben.')
+        .regex(/^[A-Za-z0-9._-]+$/, 'Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Punkt, Bindestrich und Unterstrich.');
+    const passwordSchema = z.string().min(8, 'Das Passwort braucht mindestens 8 Zeichen.').max(128, 'Das Passwort ist zu lang.');
+
+    /**
+     * Registrieren mit dem Token aus dem Spiel (/vantpad): Benutzername und Passwort festlegen, danach angemeldet.
+     * Das Konto gehört zur FiveM-License, also zu allen Charakteren des Spielers.
+     */
+    app.post('/api/auth/register', async (req) => {
+        limit(req.ip);
+        const body = z.object({ token: z.string().min(8).max(40), username: usernameSchema, password: passwordSchema }).parse(req.body);
+        const pool = ctx.requirePool();
+        const t = await checkAccountToken(ctx, body.token, 'register');
+        if (t.username) throw new HttpError(409, `Dieses Konto ist schon registriert. Dein Benutzername ist „${t.username}“.`);
+        const [taken] = await pool.query<Row[]>('SELECT id FROM vp_accounts WHERE username = ?', [body.username]);
+        if (taken[0]) throw new HttpError(409, 'Dieser Benutzername ist schon vergeben.');
+        await pool.query('UPDATE vp_accounts SET username = ?, password_hash = ? WHERE id = ?', [body.username, await hashPassword(body.password), t.accountId]);
+        await dropAccountToken(ctx, t.hash);
+        await audit(pool, { actor: `account:${t.accountId}`, actorType: 'user', action: 'account.registered', targetType: 'account', targetId: t.accountId, data: { username: body.username } });
+        return { token: await createSession(ctx, t.accountId, await startCharacter(t.accountId), false), username: body.username };
+    });
+
+    /** Passwort vergessen: neuer Token aus dem Spiel (/vantpad → „Passwort vergessen“), neues Passwort. Meldet alle Web-Sitzungen ab. */
+    app.post('/api/auth/reset-password', async (req) => {
+        limit(req.ip);
+        const body = z.object({ token: z.string().min(8).max(40), password: passwordSchema }).parse(req.body);
+        const pool = ctx.requirePool();
+        const t = await checkAccountToken(ctx, body.token, 'reset');
+        if (!t.username) throw new HttpError(400, 'Dieses Konto ist noch nicht registriert. Registriere dich zuerst.');
+        await pool.query('UPDATE vp_accounts SET password_hash = ? WHERE id = ?', [await hashPassword(body.password), t.accountId]);
+        await pool.query('DELETE FROM vp_sessions WHERE account_id = ? AND ingame = 0', [t.accountId]);
+        await dropAccountToken(ctx, t.hash);
+        await audit(pool, { actor: `account:${t.accountId}`, actorType: 'user', action: 'account.password_reset', targetType: 'account', targetId: t.accountId, data: {} });
+        return { username: t.username };
     });
 
     /** Anmeldung aus dem Ingame-Tablet: Einmal-Token, den die FiveM-Resource für den Spieler erzeugt hat. */
@@ -58,7 +128,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
         const pool = ctx.requirePool();
         const [prefRows] = await pool.query<Row[]>('SELECT prefs FROM vp_accounts WHERE id = ?', [session.accountId]);
         const prefs = prefRows[0]?.prefs ? (typeof prefRows[0].prefs === 'string' ? JSON.parse(prefRows[0].prefs) : prefRows[0].prefs) : {};
-        const characters = session.license && ctx.adapter ? await ctx.adapter.charactersOf(session.license) : [];
+        const characters = session.license && ctx.adapter ? await describeCharacters(await ctx.adapter.charactersOf(session.license)) : [];
         let maxGrade = 0;
         if (access.faction) {
             const [mg] = await pool.query<Row[]>('SELECT MAX(grade) AS m FROM vp_ranks WHERE faction_id = ?', [access.faction.id]);

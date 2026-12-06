@@ -304,8 +304,38 @@ RegisterNetEvent('vantpad:requestLogin', function()
     end)
 end)
 
+-- /vantpad: Konto. Noch nicht registriert → Registrierungstoken; registriert → Benutzername (und auf Wunsch Token für ein neues Passwort)
+local lastAccount = {}
+RegisterNetEvent('vantpad:account', function(action)
+    local src = source
+    if lastAccount[src] and GetGameTimer() - lastAccount[src] < 3000 then
+        TriggerClientEvent('vantpad:account', src, { error = 'Bitte einen Moment warten.' })
+        return
+    end
+    lastAccount[src] = GetGameTimer()
+    if not ready then
+        TriggerClientEvent('vantpad:account', src, { error = 'VantPad ist gerade nicht erreichbar.' })
+        return
+    end
+    local license = VP.license(src)
+    if not license then
+        TriggerClientEvent('vantpad:account', src, { error = 'Keine FiveM-Lizenz gefunden.' })
+        return
+    end
+    local p = adapter.player(src)
+    VP.request('POST', '/api/fivem/account', { license = license, action = action == 'reset' and 'reset' or 'info', groups = p and VP.groups(src, p) or nil }, function(status, body)
+        if status == 200 and body then
+            if VP.mode == 'fallback' then body.url = nil end
+            TriggerClientEvent('vantpad:account', src, body)
+        else
+            TriggerClientEvent('vantpad:account', src, { error = (body and body.error) or 'Konto konnte nicht abgerufen werden.' })
+        end
+    end)
+end)
+
 AddEventHandler('playerDropped', function()
     lastRequest[source] = nil
+    lastAccount[source] = nil
     lastPanic[source] = nil
 end)
 
