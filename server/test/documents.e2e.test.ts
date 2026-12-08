@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import mysql from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ingameToken } from './ingame-helper.js';
 
 const ROOT = resolve(__dirname, '../..');
 const DB = { host: '127.0.0.1', port: 3307, user: 'root', password: 'vantpad' };
@@ -51,9 +52,7 @@ beforeAll(async () => {
     const sv = { 'x-vantpad-token': ctx.config.serverToken };
     const people: Record<string, string> = { chief: 'aaaa1111', lena: 'bbbb2222', jonas: 'cccc3333', mia: 'dddd4444' };
     for (const [who, h] of Object.entries(people)) {
-        const lt = await call('POST', '/api/fivem/login-token', { license: `license:${h}`, identifier: `char1:${h}` }, sv);
-        const ig = await call('POST', '/api/auth/ingame', { token: lt.body.token });
-        tok[who] = { authorization: `Bearer ${ig.body.token}` };
+        tok[who] = { authorization: `Bearer ${await ingameToken(call, sv, `license:${h}`, `char1:${h}`)}` };
     }
     const login = await call('POST', '/api/auth/login', { username: 'admin', password: 'geheim123' });
     tok.admin = { authorization: `Bearer ${login.body.token}` };

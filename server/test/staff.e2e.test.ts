@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import mysql from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ingameToken } from './ingame-helper.js';
 
 const ROOT = resolve(__dirname, '../..');
 const DB = { host: '127.0.0.1', port: 3307, user: 'root', password: 'vantpad' };
@@ -52,8 +53,7 @@ describe('Personal', () => {
         await call('POST', '/api/setup/admin', { username: 'admin', password: 'geheim123' }, s);
         await call('POST', '/api/setup/finish', {}, s);
         for (const [who, h] of Object.entries({ chief: 'aaaa1111', lena: 'bbbb2222', jonas: 'cccc3333', tim: 'eeee5555' })) {
-            const lt = await call('POST', '/api/fivem/login-token', { license: `license:${h}`, identifier: `char1:${h}` }, sv());
-            tok[who] = { authorization: `Bearer ${(await call('POST', '/api/auth/ingame', { token: lt.body.token })).body.token}` };
+            tok[who] = { authorization: `Bearer ${await ingameToken(call, sv(), `license:${h}`, `char1:${h}`)}` };
         }
     });
     afterAll(async () => {

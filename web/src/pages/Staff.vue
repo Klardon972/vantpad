@@ -273,6 +273,13 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
         <!-- Übersicht -->
         <template v-if="ov && tab === 'overview'">
             <div class="ov-grid">
+                <!-- Kennzahlen zuerst: auf einen Blick, wer da ist -->
+                <section class="panel counts strip">
+                    <div><strong>{{ ov.counts.members }}</strong><span class="faint">Mitarbeiter</span></div>
+                    <div><strong>{{ ov.counts.online }}</strong><span class="faint">online</span></div>
+                    <div><strong>{{ ov.counts.onDuty }}</strong><span class="faint">im Dienst</span></div>
+                    <div><strong>{{ ov.counts.absent }}</strong><span class="faint">abwesend</span></div>
+                </section>
                 <section class="panel card motd">
                     <header>
                         <h3>Tagesmeldung</h3>
@@ -345,13 +352,6 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                             </li>
                         </ul>
                     </template>
-                </section>
-
-                <section class="panel card counts">
-                    <div><strong>{{ ov.counts.members }}</strong><span class="faint">Mitarbeiter</span></div>
-                    <div><strong>{{ ov.counts.online }}</strong><span class="faint">online</span></div>
-                    <div><strong>{{ ov.counts.onDuty }}</strong><span class="faint">im Dienst</span></div>
-                    <div><strong>{{ ov.counts.absent }}</strong><span class="faint">abwesend</span></div>
                 </section>
 
                 <section v-if="can.settings" class="panel card">
@@ -747,8 +747,21 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
     gap: 10px;
 }
 .card.wide,
-.motd {
-    grid-column: span 2;
+.motd,
+.strip {
+    grid-column: 1 / -1;
+}
+/* Kennzahlenleiste: Werte nebeneinander, durch Haarlinien getrennt */
+.counts.strip {
+    padding: 0;
+    gap: 0;
+}
+.counts.strip div {
+    padding: 12px 16px;
+    text-align: left;
+}
+.counts.strip div + div {
+    border-left: 1px solid var(--line-strong);
 }
 .card header {
     display: flex;
@@ -994,6 +1007,12 @@ tr.dim td {
     .card.wide,
     .motd {
         grid-column: auto;
+    }
+    .counts.strip div {
+        padding: 10px;
+    }
+    .counts strong {
+        font-size: 18px;
     }
 }
 </style>

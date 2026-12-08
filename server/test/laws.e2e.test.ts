@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import mysql from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ingameToken } from './ingame-helper.js';
 import { lineValues, parsePenalty } from '../src/core/laws.js';
 
 const ROOT = resolve(__dirname, '../..');
@@ -90,8 +91,7 @@ describe('Gesetzbuch', () => {
         await call('POST', '/api/setup/finish', {}, s);
         const sv = { 'x-vantpad-token': ctx.config.serverToken };
         for (const [who, h] of Object.entries({ chief: 'aaaa1111', lena: 'bbbb2222', mia: 'dddd4444', tim: 'eeee5555' })) {
-            const lt = await call('POST', '/api/fivem/login-token', { license: `license:${h}`, identifier: `char1:${h}` }, sv);
-            tok[who] = { authorization: `Bearer ${(await call('POST', '/api/auth/ingame', { token: lt.body.token })).body.token}` };
+            tok[who] = { authorization: `Bearer ${await ingameToken(call, sv, `license:${h}`, `char1:${h}`)}` };
         }
     });
     afterAll(async () => {

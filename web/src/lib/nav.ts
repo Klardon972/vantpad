@@ -37,6 +37,7 @@ export const ALL_NAV: NavItem[] = [
     { id: 'faction', label: 'Fraktion', to: '/factions/mine', icon: 'shield', perms: ['faction.ranks', 'faction.settings'], ready: true },
     { id: 'factions', label: 'Fraktionen', to: '/factions', icon: 'factions', admin: true, ready: true },
     { id: 'automation', label: 'Automatik', to: '/automation', icon: 'bolt', perms: ['faction.ranks', 'faction.audit'], ready: true },
+    { id: 'assistant', label: 'KI-Assistent', to: '/assistant', icon: 'spark', admin: true, ready: true },
 ];
 
 export const visibleNav = computed(() => {

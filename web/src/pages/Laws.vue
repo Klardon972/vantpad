@@ -229,7 +229,7 @@ const fmtTime = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 
             <aside class="side panel">
                 <template v-for="cat in ['gesetz', 'verordnung']" :key="cat">
                     <h3 v-if="byCat(cat).length">{{ cat === 'gesetz' ? 'Gesetze' : 'Verordnungen' }}</h3>
-                    <RouterLink v-for="b in byCat(cat)" :key="b.id" :to="`/laws/${b.slug}`" class="nav-item" :class="{ active: book?.id === b.id }">
+                    <RouterLink v-for="b in byCat(cat)" :key="b.id" :to="`/laws/${b.slug}`" class="nav-item" :class="{ active: book?.id === b.id }" :title="b.title">
                         <span class="short">{{ b.short }}</span>
                         <span class="grow ell">{{ b.title }}</span>
                         <span class="faint small">{{ b.laws }}</span>
@@ -269,12 +269,13 @@ const fmtTime = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 
                     <div v-for="(g, gi) in groups" :key="gi" class="group">
                         <div v-if="g.part && (gi === 0 || groups[gi - 1].part !== g.part)" class="part">{{ g.part }}</div>
                         <h3 v-if="g.chapter" class="chapter">{{ g.chapter }}</h3>
-                        <article v-for="l in g.items" :id="`law-${l.id}`" :key="l.id" class="law panel" :class="{ sel: selected === l.id }">
+                        <div class="lawlist panel">
+                        <article v-for="l in g.items" :id="`law-${l.id}`" :key="l.id" class="law" :class="{ sel: selected === l.id }">
                             <header class="lhead" @click="selected = selected === l.id ? null : l.id">
                                 <strong class="num">§ {{ l.num }}</strong>
                                 <span class="grow">{{ l.title }}</span>
                                 <span v-for="t in l.tags" :key="t" class="chip tiny" :class="TAG_TONE[t]" :title="TAG_LABELS[t]">{{ t }}</span>
-                                <span v-if="l.variants.length" class="faint small">{{ variantSummary(l.variants[0]) }}{{ l.variants.length > 1 ? ` (+${l.variants.length - 1})` : '' }}</span>
+                                <span v-if="l.variants.length" class="pen small">{{ variantSummary(l.variants[0]) }}{{ l.variants.length > 1 ? ` (+${l.variants.length - 1})` : '' }}</span>
                             </header>
                             <div v-if="selected === l.id || filter" class="lbody">
                                 <div class="text">
@@ -314,6 +315,7 @@ const fmtTime = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 
                                 </div>
                             </div>
                         </article>
+                        </div>
                     </div>
                     <p v-if="!lawCount" class="faint">Keine Vorschrift gefunden.</p>
                 </template>
@@ -568,33 +570,51 @@ const fmtTime = (s: string) => new Date(s).toLocaleString('de-DE', { dateStyle: 
 }
 .part {
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: 600;
     color: var(--text-3);
-    margin: 18px 0 2px;
+    margin: 20px 0 2px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line-strong);
 }
 .chapter {
-    font-size: 14px;
-    margin: 10px 0 6px;
+    font-size: 13.5px;
+    color: var(--text);
+    font-weight: 600;
+    margin: 12px 0 6px;
+}
+.lawlist {
+    overflow: hidden;
+    margin-bottom: var(--s3);
 }
 .law {
-    margin-bottom: 6px;
-    padding: 0;
     scroll-margin-top: 80px;
 }
+.law + .law {
+    border-top: 1px solid var(--line);
+}
 .law.sel {
-    border-color: var(--accent);
+    background: var(--surface-2);
+    box-shadow: inset 2px 0 0 var(--accent);
 }
 .lhead {
     display: flex;
     gap: 10px;
     align-items: center;
-    padding: 9px 12px;
+    padding: 8px 12px;
     cursor: pointer;
     font-size: 13.5px;
 }
+.lhead:hover {
+    background: var(--surface-2);
+}
 .num {
     min-width: 62px;
+    font-variant-numeric: tabular-nums;
+}
+.pen {
+    color: var(--text-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 .lbody {
     padding: 0 12px 12px;
@@ -638,9 +658,8 @@ h4 {
     padding: 10px 12px;
 }
 .boxh {
-    font-size: 11.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--text-3);
     margin-bottom: 4px;
 }
@@ -651,7 +670,7 @@ h4 {
 }
 .vt td {
     padding: 3px 6px 3px 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
 }
 .vt .r {
     text-align: right;
@@ -719,26 +738,44 @@ h4 {
 }
 @media (max-width: 1000px) {
     .layout {
-        grid-template-columns: 1fr;
-    }
-    .side {
-        position: static;
+        grid-template-columns: minmax(0, 1fr);
     }
     .search {
         width: 100%;
+    }
+    /* Gesetzbücher als waagerecht scrollende Leiste: Kürzel genügt, Inhalt rückt nach oben */
+    .side {
+        position: static;
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        padding: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .side h3,
+    .side .nav-item .grow,
+    .side .nav-item .small {
+        display: none;
+    }
+    .side .nav-item {
+        flex: none;
+        padding: 5px 10px;
+    }
+    .side .short {
+        min-width: 0;
+    }
+    .side .mt {
+        margin-top: 0;
+        flex: none;
     }
 }
 @media (max-width: 759px) {
     .search {
         width: 100%;
     }
-    .layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-    .side {
-        position: static;
-        max-height: 220px;
-        overflow: auto;
+    .lhead .chip {
+        display: none;
     }
 }
 </style>

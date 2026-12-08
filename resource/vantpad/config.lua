@@ -16,6 +16,9 @@ Config.TabletCommand = 'tablet'
 Config.AccountCommand = 'vantpad'
 -- Spielfigur hält beim Öffnen ein Tablet in der Hand (Animation + Prop)
 Config.TabletProp = true
+-- Oberfläche nach dem Spawn still vorladen (erstes Öffnen ohne Ladezeit). false = erst beim Öffnen laden.
+Config.Preload = true
+Config.PreloadDelay = 20000 -- ms nach dem Verbinden
 
 -- Framework erzwingen: 'auto', 'esx', 'qbcore' oder 'standalone'
 Config.Framework = 'auto'

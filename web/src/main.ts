@@ -62,6 +62,7 @@ const router = createRouter({
         { path: '/factions', component: () => import('./pages/Factions.vue') },
         { path: '/factions/:id', component: () => import('./pages/FactionDetail.vue') },
         { path: '/automation', component: () => import('./pages/Automation.vue') },
+        { path: '/assistant', component: () => import('./pages/Assistant.vue') },
         { path: '/settings', component: () => import('./pages/Settings.vue') },
         { path: '/:rest(.*)', redirect: '/' },
     ],
@@ -86,7 +87,9 @@ router.beforeEach(async (to) => {
 
 window.addEventListener('vantpad:logout', () => {
     session.me = null;
-    router.push('/login');
+    // Im Tablet nie die Browser-Anmeldung zeigen, sondern neu über das Spiel anmelden (Passwortabfrage)
+    if (window.parent !== window) window.parent.postMessage({ type: 'vantpad:relogin' }, '*');
+    else router.push('/login');
 });
 
 applyPrefs(session.prefs);

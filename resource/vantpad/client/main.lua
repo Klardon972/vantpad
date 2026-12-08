@@ -96,11 +96,20 @@ local function setOpen(state)
     if state then holdTablet() else removeProp() end
 end
 
+local preloading = false
+
 RegisterNetEvent('vantpad:login', function(url, err)
     if err then
+        -- Fehler beim stillen Vorladen nicht anzeigen; beim Öffnen wird erneut angefragt
+        if preloading and not open then
+            preloading = false
+            return
+        end
+        preloading = false
         SendNUIMessage({ type = 'error', message = err })
         return
     end
+    preloading = false
     loaded = true
     SendNUIMessage({ type = 'load', url = url })
 end)
@@ -118,6 +127,20 @@ local function toggle()
 end
 
 RegisterCommand(Config.TabletCommand, toggle, false)
+
+-- Oberfläche nach dem Spawn still im Hintergrund laden, damit das erste Öffnen nicht die ganze Seite lädt
+local function preload()
+    if Config.Preload == false or loaded or open or preloading then return end
+    preloading = true
+    TriggerServerEvent('vantpad:requestLogin')
+end
+CreateThread(function()
+    while not NetworkIsPlayerActive(PlayerId()) do Wait(1000) end
+    Wait(tonumber(Config.PreloadDelay) or 20000)
+    preload()
+end)
+AddEventHandler('esx:playerLoaded', function() SetTimeout(8000, preload) end)
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(8000, preload) end)
 RegisterKeyMapping(Config.TabletCommand, 'VantPad-Tablet öffnen', 'keyboard', Config.TabletKey)
 
 -- ------------------------------------------------------------------ Konto (/vantpad)
@@ -235,6 +258,7 @@ end)
 
 RegisterNUICallback('relogin', function(_, cb)
     loaded = false
+    preloading = not open -- Auffrischen im Hintergrund: Fehler erst beim Öffnen zeigen
     TriggerServerEvent('vantpad:requestLogin')
     cb({})
 end)

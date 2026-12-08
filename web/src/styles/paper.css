@@ -101,20 +101,6 @@
     height: 6px;
     border-radius: 3px 3px 0 0;
 }
-/* Dienststellen-Kürzel in Fraktionsfarbe (kein Server-Logo auf amtlichen Schriftstücken) */
-.lh-emblem {
-    flex: none;
-    min-width: 58px;
-    height: 58px;
-    padding: 0 10px;
-    border-radius: 10px;
-    display: grid;
-    place-items: center;
-    border: 2px solid var(--fc, #8b5cf6);
-    color: var(--fc, #8b5cf6);
-    font: 800 17px/1 var(--display);
-    letter-spacing: 0.04em;
-}
 .lh-org {
     flex: 1;
     min-width: 0;
@@ -558,9 +544,6 @@
         0 1px 2px rgba(0, 0, 0, 0.3),
         0 24px 60px -18px rgba(0, 0, 0, 0.7),
         0 8px 20px -10px rgba(0, 0, 0, 0.5);
-}
-[data-paper='dark'] .lh-emblem {
-    background: #11141c;
 }
 [data-paper='dark'] .write-sheet {
     color-scheme: dark !important;

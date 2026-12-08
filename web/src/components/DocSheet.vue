@@ -65,7 +65,6 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
         <div v-if="draft" class="watermark"><span>ENTWURF</span></div>
         <div class="lh-stripe" :style="{ background: color }" />
         <header class="lh sheet-pad">
-            <div class="lh-emblem" :style="{ '--fc': color }">{{ shortName || 'VC' }}</div>
             <div class="lh-org">
                 <div class="lh-name">{{ orgName }}</div>
                 <div class="lh-sub">Vantage City · Amtliches Schriftstück</div>

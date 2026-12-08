@@ -86,7 +86,7 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         return { sameDatabase: false, results: [...results, ...blocked] };
     });
 
-    /** Erzeugt einen Einmal-Anmeldelink für das Ingame-Tablet (60 s gültig). */
+    /** Erzeugt einen Einmal-Anmeldelink für das Ingame-Tablet (15 min gültig, verbraucht bei erfolgreicher Anmeldung). */
     app.post('/api/fivem/login-token', async (req) => {
         guard(req);
         const body = z
@@ -99,7 +99,7 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
             await rememberGroups(ctx, body.license, body.groups);
         }
         const token = newToken();
-        await pool.query('INSERT INTO vp_login_tokens (token_hash, license, identifier, expires_at) VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 60 SECOND))', [
+        await pool.query('INSERT INTO vp_login_tokens (token_hash, license, identifier, expires_at) VALUES (?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))', [
             sha256(token),
             body.license,
             body.identifier,

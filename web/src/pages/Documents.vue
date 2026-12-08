@@ -28,6 +28,12 @@ const f = reactive({
     deleted: route.query.deleted === '1',
 });
 
+/** Weicht ein Filter von der Grundeinstellung ab? (Suche zählt nicht) */
+const filtered = computed(() => !!f.category || f.creator !== 'any' || f.status !== 'all' || f.drafts !== 'published');
+function resetFilters() {
+    Object.assign(f, { category: 0, creator: 'any', status: 'all', drafts: 'published' });
+}
+
 const perms = computed(() => new Set(session.me?.perms ?? []));
 const canCreate = computed(() => perms.value.has('documents.create'));
 const canManage = computed(() => perms.value.has('documents.templates') || !!session.me?.account.superadmin);
@@ -169,6 +175,7 @@ const groupedTemplates = computed(() => {
                 <Icon name="search" :size="16" />
                 <input v-model="f.q" placeholder="Titel, Inhalt, Verfasser oder Dok-Nummer" />
             </div>
+            <div class="fsel">
             <select v-model.number="f.category" class="input">
                 <option :value="0">Alle Kategorien</option>
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -187,7 +194,10 @@ const groupedTemplates = computed(() => {
                 <option value="all">Alles</option>
                 <option value="drafts">Nur Entwürfe</option>
             </select>
+            <button v-if="filtered" class="btn ghost sm" @click="resetFilters">Zurücksetzen</button>
+            <span class="grow" />
             <label v-if="canTrash" class="tog"><input v-model="f.deleted" type="checkbox" class="switch" /> Papierkorb</label>
+            </div>
         </div>
 
         <div v-if="error" class="error-box">{{ error }}</div>
@@ -318,17 +328,28 @@ const groupedTemplates = computed(() => {
     white-space: nowrap;
 }
 .filters {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
     gap: 8px;
-    align-items: center;
     margin-bottom: var(--s4);
 }
-.filters select {
+/* Zweite Zeile: Filter kleiner als die Suche, damit die Suche das Hauptelement bleibt */
+.fsel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.fsel select {
     width: auto;
+    max-width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 13px;
+}
+.grow {
+    flex: 1;
 }
 .searchbar {
-    flex: 1 1 280px;
     display: flex;
     align-items: center;
     gap: 10px;

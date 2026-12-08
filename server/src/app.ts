@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { ZodError } from 'zod';
 import { HttpError, type AppContext } from './context.js';
 import { explainDbError } from './db/pool.js';
+import { aiRoutes } from './routes/ai.js';
 import { authRoutes } from './routes/auth.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { citizenFileRoutes } from './routes/citizenfile.js';
@@ -67,6 +68,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     patientRoutes(app, ctx);
     orderRoutes(app, ctx);
     notificationRoutes(app, ctx);
+    aiRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 
     const dist = opts.webDist ?? process.env.VANTPAD_WEB ?? resolve(import.meta.dirname, '../../web/dist');

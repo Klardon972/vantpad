@@ -22,8 +22,6 @@
             #stage {
                 position: absolute;
                 inset: 0;
-                perspective: 1600px;
-                perspective-origin: 50% 100%;
                 pointer-events: none;
             }
             /* ------------------------------------------------------------ Gehäuse */
@@ -45,17 +43,17 @@
                     inset 0 0 0 3px #0b0c0e,
                     inset 0 1px 0 4px rgba(255, 255, 255, 0.05),
                     0 0 0 1px rgba(0, 0, 0, 0.6),
-                    0 50px 120px -20px rgba(0, 0, 0, 0.75),
-                    0 18px 40px -10px rgba(0, 0, 0, 0.5);
+                    0 24px 60px -16px rgba(0, 0, 0, 0.7);
                 transform-origin: 50% 100%;
-                transform: translateY(110vh) rotateX(28deg) scale(0.92);
+                /* Nur 2D (Verschieben + leicht skalieren): kein 3D-Kippen, das kostete beim Öffnen spürbar Bildrate */
+                transform: translate3d(0, 70vh, 0) scale(0.94);
                 opacity: 0;
                 transition:
                     transform var(--open-ms) cubic-bezier(0.18, 0.9, 0.22, 1),
                     opacity 220ms ease;
             }
             body.open #tablet {
-                transform: translateY(0) rotateX(0deg) scale(1);
+                transform: translate3d(0, 0, 0) scale(1);
                 opacity: 1;
                 pointer-events: auto;
             }
@@ -64,9 +62,6 @@
             body.settled #tablet {
                 transform: none;
                 transition: none;
-            }
-            body.settled #stage {
-                perspective: none;
             }
             /* Drehen hochkant <-> quer: Größe und Lage gleiten, danach wieder ohne Transformation */
             body.turning #tablet {
@@ -658,6 +653,12 @@
             pad.addEventListener('load', () => {
                 if (!pad.src || pad.src === 'about:blank') return;
                 pendingLoad = false;
+                // Im Hintergrund vorgeladen (Tablet zu): beim Öffnen kein Startbildschirm mehr
+                if (!body.classList.contains('open')) {
+                    boot.classList.add('gone');
+                    booted = true;
+                    return;
+                }
                 hideBootWhenReady();
             });
 
@@ -699,6 +700,10 @@
                     nui('call', { number: String(d.number).slice(0, 20) });
                 } else if (d.type === 'account') {
                     showAccount(d.data || {});
+                } else if (d.type === 'vantpad:relogin') {
+                    // Abgemeldet oder nach der Registrierung erneut prüfen: frischer Anmeldelink aus dem Spiel
+                    booted = true;
+                    nui('relogin');
                 } else if (d.type === 'vantpad:close') {
                     // Nachricht aus der Weboberfläche (Esc)
                     nui('close');

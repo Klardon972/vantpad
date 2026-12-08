@@ -18,7 +18,7 @@ import { audit } from './audit.js';
 import { accountForLicense, createSession, sha256 } from './auth.js';
 
 /** Anfragen, die nichts Bleibendes ändern oder nur die eigene Sitzung betreffen. */
-const SKIP = /^\/api\/(auth\/(ingame|login|logout|character|superuser)|notifications\/(read|seen))\b/;
+const SKIP = /^\/api\/(auth\/(ingame|login|logout|character|superuser|register|reset-password|prefs)|ai\/(settings|test|plan)|notifications\/(read|seen))\b/;
 
 export function isJournaled(method: string, url: string) {
     return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && url.startsWith('/api/') && !SKIP.test(url) && !/^\/api\/(fivem|setup)\b/.test(url);

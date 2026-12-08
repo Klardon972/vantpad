@@ -143,7 +143,21 @@ describe.each([
         const sv = { 'x-vantpad-token': t.ctx.config.serverToken };
         const lowCop = fw === 'esx' ? { license: 'license:bbbb2222', identifier: 'char1:bbbb2222' } : { license: 'license:2222', identifier: 'DEF67890' };
         const lt = await call('POST', '/api/fivem/login-token', lowCop, sv);
-        const ig = await call('POST', '/api/auth/ingame', { token: lt.body.token });
+        // Ohne Konto kommt niemand ins Tablet
+        const noAcc = await call('POST', '/api/auth/ingame', { token: lt.body.token });
+        expect(noAcc.status).toBe(403);
+        expect(noAcc.body.need).toBe('register');
+        // Registrieren mit dem Token aus /vantpad
+        const reg = await call('POST', '/api/fivem/account', { license: lowCop.license }, sv);
+        expect((await call('POST', '/api/auth/register', { token: reg.body.token, username: 'lena.cop', password: 'lenapass1' })).status).toBe(200);
+        // Mit Konto, aber ohne Passwort/Sitzung → Passwort verlangt; falsches Passwort → abgelehnt
+        const noPw = await call('POST', '/api/auth/ingame', { token: lt.body.token });
+        expect(noPw.status).toBe(401);
+        expect(noPw.body).toMatchObject({ need: 'password', username: 'lena.cop' });
+        expect((await call('POST', '/api/auth/ingame', { token: lt.body.token, password: 'falsch123' })).status).toBe(401);
+        // Fremde Sitzung (Admin) hilft nicht weiter
+        expect((await call('POST', '/api/auth/ingame', { token: lt.body.token, session: login.body.token })).body.need).toBe('password');
+        const ig = await call('POST', '/api/auth/ingame', { token: lt.body.token, password: 'lenapass1' });
         expect(ig.status).toBe(200);
         const copAuth = { authorization: `Bearer ${ig.body.token}` };
         const copMe = await call('GET', '/api/auth/me', undefined, copAuth);
@@ -151,7 +165,19 @@ describe.each([
         expect(copMe.body.perms).toContain('citizens.view');
         expect(copMe.body.perms).not.toContain('staff.hire');
         // Token ist nur einmal gültig
-        expect((await call('POST', '/api/auth/ingame', { token: lt.body.token })).status).toBe(401);
+        expect((await call('POST', '/api/auth/ingame', { token: lt.body.token, password: 'lenapass1' })).status).toBe(401);
+        // Noch angemeldet: neues Öffnen des Tablets mit der bestehenden Sitzung braucht kein Passwort
+        const lt2 = await call('POST', '/api/fivem/login-token', lowCop, sv);
+        const again = await call('POST', '/api/auth/ingame', { token: lt2.body.token, session: ig.body.token });
+        expect(again.status).toBe(200);
+        expect(again.body.token).toBe(ig.body.token);
+        // Nach dem Abmelden wieder Passwort nötig
+        await call('POST', '/api/auth/logout', {}, copAuth);
+        const lt3 = await call('POST', '/api/fivem/login-token', lowCop, sv);
+        expect((await call('POST', '/api/auth/ingame', { token: lt3.body.token, session: ig.body.token })).body.need).toBe('password');
+        const relog = await call('POST', '/api/auth/ingame', { token: lt3.body.token, password: 'lenapass1' });
+        expect(relog.status).toBe(200);
+        const copAuth2 = { authorization: `Bearer ${relog.body.token}` };
 
         // Admin entzieht dem Rang ein Recht -> sofort wirksam
         const factions = (await call('GET', '/api/factions', undefined, auth)).body;
@@ -159,20 +185,20 @@ describe.each([
         const detail = (await call('GET', `/api/factions/${police.id}`, undefined, auth)).body;
         const rank = detail.ranks.find((r: any) => r.grade === copMe.body.rank.grade);
         await call('PUT', `/api/factions/${police.id}/ranks/${rank.id}/perms`, { perms: rank.perms.filter((p: string) => p !== 'citizens.view') }, auth);
-        const after = await call('GET', '/api/auth/me', undefined, copAuth);
+        const after = await call('GET', '/api/auth/me', undefined, copAuth2);
         expect(after.body.perms).not.toContain('citizens.view');
 
         // Sonderrecht für eine Person
         await call('PUT', `/api/factions/${police.id}/overrides`, { identifier: lowCop.identifier, perm: 'citizens.view', mode: 'grant', reason: 'Test' }, auth);
-        expect((await call('GET', '/api/auth/me', undefined, copAuth)).body.perms).toContain('citizens.view');
+        expect((await call('GET', '/api/auth/me', undefined, copAuth2)).body.perms).toContain('citizens.view');
 
         // Modul abschalten -> Recht verschwindet trotz Sonderrecht
         const mods = detail.faction.modules.filter((m: string) => m !== 'citizens');
         await call('PATCH', `/api/factions/${police.id}`, { modules: mods }, auth);
-        expect((await call('GET', '/api/auth/me', undefined, copAuth)).body.perms).not.toContain('citizens.view');
+        expect((await call('GET', '/api/auth/me', undefined, copAuth2)).body.perms).not.toContain('citizens.view');
 
         // Normaler Polizist darf keine Ränge ändern
-        const deny = await call('PUT', `/api/factions/${police.id}/ranks/${rank.id}/perms`, { perms: [] }, copAuth);
+        const deny = await call('PUT', `/api/factions/${police.id}/ranks/${rank.id}/perms`, { perms: [] }, copAuth2);
         expect(deny.status).toBe(403);
 
         // Protokoll enthält die Änderungen

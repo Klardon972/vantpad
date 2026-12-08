@@ -103,17 +103,49 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
         return { username: t.username };
     });
 
-    /** Anmeldung aus dem Ingame-Tablet: Einmal-Token, den die FiveM-Resource für den Spieler erzeugt hat. */
-    app.post('/api/auth/ingame', async (req) => {
-        const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
+    /**
+     * Anmeldung aus dem Ingame-Tablet. Der Einmal-Token der FiveM-Resource beweist nur, wer im Spiel sitzt (License + Charakter) –
+     * hinein kommt man trotzdem nur über das eigene Konto:
+     *  - noch kein Konto registriert → 403 { need: 'register' } (Registrieren mit dem Token aus /vantpad)
+     *  - noch angemeldet (gültige Tablet-Sitzung desselben Kontos, `session`) → weiter ohne Passwort, Charakter aus dem Spiel
+     *  - sonst (erstes Mal, nach dem Abmelden) → 401 { need: 'password', username }, dann mit `password` erneut
+     * Der Token wird erst bei Erfolg verbraucht und gilt 15 Minuten.
+     */
+    app.post('/api/auth/ingame', async (req, reply) => {
+        const body = z.object({ token: z.string().min(10).max(100), session: z.string().max(100).nullish(), password: z.string().max(128).nullish() }).parse(req.body);
         const pool = ctx.requirePool();
-        const [rows] = await pool.query<Row[]>('SELECT license, identifier FROM vp_login_tokens WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP()', [sha256(token)]);
-        await pool.query('DELETE FROM vp_login_tokens WHERE token_hash = ? OR expires_at < UTC_TIMESTAMP()', [sha256(token)]);
+        await pool.query('DELETE FROM vp_login_tokens WHERE expires_at < UTC_TIMESTAMP()');
+        const [rows] = await pool.query<Row[]>('SELECT license, identifier FROM vp_login_tokens WHERE token_hash = ?', [sha256(body.token)]);
         const lt = rows[0];
-        if (!lt) throw new HttpError(401, 'Der Anmeldelink ist abgelaufen. Öffne das Tablet erneut.');
+        if (!lt) throw new HttpError(401, 'Der Anmeldelink ist abgelaufen. Schließe das Tablet und öffne es erneut.');
         const acc = await accountForLicense(ctx, String(lt.license));
-        await pool.query('UPDATE vp_accounts SET last_char = ? WHERE id = ?', [lt.identifier, acc.id]);
-        return { token: await createSession(ctx, acc.id, String(lt.identifier), true) };
+        const [ar] = await pool.query<Row[]>('SELECT username, password_hash FROM vp_accounts WHERE id = ?', [acc.id]);
+        const username = (ar[0]?.username as string) ?? null;
+        if (!username || !ar[0]?.password_hash) {
+            return reply.status(403).send({ error: 'Du hast noch kein VantPad-Konto. Gib im Spiel /vantpad ein und registriere dich mit dem Token.', need: 'register' });
+        }
+        const finish = async (token: string) => {
+            await pool.query('DELETE FROM vp_login_tokens WHERE token_hash = ?', [sha256(body.token)]);
+            await pool.query('UPDATE vp_accounts SET last_char = ? WHERE id = ?', [lt.identifier, acc.id]);
+            return { token, username };
+        };
+        // Noch angemeldet: bestehende Tablet-Sitzung desselben Kontos weiterverwenden, Charakter aus dem Spiel übernehmen
+        if (body.session) {
+            const [sr] = await pool.query<Row[]>('SELECT token_hash FROM vp_sessions WHERE token_hash = ? AND account_id = ? AND ingame = 1 AND expires_at > UTC_TIMESTAMP()', [
+                sha256(body.session),
+                acc.id,
+            ]);
+            if (sr[0]) {
+                await pool.query('UPDATE vp_sessions SET identifier = ? WHERE token_hash = ?', [lt.identifier, sr[0].token_hash]);
+                return finish(body.session);
+            }
+        }
+        if (!body.password) return reply.status(401).send({ error: 'Bitte melde dich mit deinem Passwort an.', need: 'password', username });
+        limit(req.ip + ':' + acc.id);
+        if (!(await verifyPassword(String(ar[0].password_hash), body.password))) {
+            return reply.status(401).send({ error: 'Das Passwort ist falsch.', need: 'password', username });
+        }
+        return finish(await createSession(ctx, acc.id, String(lt.identifier), true));
     });
 
     app.post('/api/auth/logout', async (req) => {

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import mysql from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ingameToken } from './ingame-helper.js';
 
 const ROOT = resolve(__dirname, '../..');
 const DB = { host: '127.0.0.1', port: 3307, user: 'root', password: 'vantpad' };
@@ -49,8 +50,7 @@ async function instance(name: string, extra?: (conn: mysql.Connection) => Promis
     ctx.config = { ...ctx.config };
     const sv = { 'x-vantpad-token': ctx.config.serverToken };
     const login = async (hash: string) => {
-        const lt = await call('POST', '/api/fivem/login-token', { license: `license:${hash}`, identifier: `char1:${hash}` }, sv);
-        return { authorization: `Bearer ${(await call('POST', '/api/auth/ingame', { token: lt.body.token })).body.token}` };
+        return { authorization: `Bearer ${await ingameToken(call, sv, `license:${hash}`, `char1:${hash}`)}` };
     };
     return { app, ctx, call, login };
 }

@@ -112,6 +112,12 @@ void del;
         <div v-if="error" class="error-box">{{ error }}</div>
         <div v-if="notice" class="notice" @click="notice = ''">{{ notice }}</div>
 
+        <nav v-if="all" class="tabs pagetabs">
+            <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Übersicht</button>
+            <button :class="{ on: tab === 'entries' }" @click="tab = 'entries'">Einträge</button>
+            <button :class="{ on: tab === 'inactive' }" @click="tab = 'inactive'">Inaktiv</button>
+        </nav>
+
         <div class="filters">
             <div class="seg">
                 <button @click="presetWeek">Diese Woche</button>
@@ -125,12 +131,6 @@ void del;
                 <option value="">Alle Mitarbeiter</option>
                 <option v-for="p in [...summary.people, ...summary.idle]" :key="p.identifier" :value="p.identifier">{{ p.name }}</option>
             </select>
-            <span class="grow" />
-            <nav v-if="all" class="tabs">
-                <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Übersicht</button>
-                <button :class="{ on: tab === 'entries' }" @click="tab = 'entries'">Einträge</button>
-                <button :class="{ on: tab === 'inactive' }" @click="tab = 'inactive'">Inaktiv</button>
-            </nav>
         </div>
 
         <template v-if="summary && tab === 'overview'">
@@ -336,6 +336,15 @@ void del;
 .tabs button.on {
     background: var(--surface-3);
     color: var(--text);
+}
+/* Reiter oberhalb der Filter: wählen die Ansicht, Filter gelten für alle */
+.pagetabs {
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px;
+    margin-bottom: var(--s3);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
 }
 .grow {
     flex: 1;

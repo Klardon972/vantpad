@@ -17,6 +17,8 @@ export class ApiError extends Error {
     constructor(
         public status: number,
         message: string,
+        /** Vollständige Antwort (z. B. need/username bei der Tablet-Anmeldung) */
+        public data: any = null,
     ) {
         super(message);
     }
@@ -45,11 +47,12 @@ export async function api<T = any>(method: string, url: string, body?: unknown, 
     }
     const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
     if (!res.ok) {
-        if (res.status === 401 && !url.startsWith('/api/setup')) {
+        // Anmeldeschnittstellen melden 401 bei falschem Passwort – das ist kein Abmelden
+        if (res.status === 401 && !url.startsWith('/api/setup') && !/^\/api\/auth\/(login|ingame|register|reset-password)\b/.test(url)) {
             auth.set(null);
             window.dispatchEvent(new Event('vantpad:logout'));
         }
-        throw new ApiError(res.status, data?.error ?? `Fehler ${res.status}`);
+        throw new ApiError(res.status, data?.error ?? `Fehler ${res.status}`, data);
     }
     return data as T;
 }

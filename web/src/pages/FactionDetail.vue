@@ -321,12 +321,15 @@ const permLabel = (p: string) => catalog.value?.permissions.find((x) => x.id ===
 }
 .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--s2);
     margin-bottom: var(--s3);
 }
 .toolbar p {
     margin: 0;
+    flex: 1 1 320px;
+    max-width: 70ch;
 }
 .spacer {
     flex: 1;

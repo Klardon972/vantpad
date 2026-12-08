@@ -86,7 +86,9 @@ async function logout() {
     await post('/api/auth/logout').catch(() => {});
     auth.set(null);
     session.me = null;
-    router.push('/login');
+    // Im Tablet: Hülle holt einen neuen Anmeldelink, die Anmeldeseite fragt dann das Passwort ab
+    if (window.parent !== window) window.parent.postMessage({ type: 'vantpad:relogin' }, '*');
+    else router.push('/login');
 }
 
 function isActive(to: string) {
