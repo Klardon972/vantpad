@@ -44,10 +44,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 <template>
     <NodeViewWrapper class="pblock-edit" :class="{ sel: selected }" contenteditable="false" data-drag-handle>
         <div class="pbe-bar">
-            <Icon name="laws" :size="15" />
-            <span class="grow">Strafenrechner <span class="faint">· {{ count }} {{ count === 1 ? 'Tatbestand' : 'Tatbestände' }}</span></span>
-            <button v-if="editor.isEditable" type="button" class="btn sm" :disabled="!data.items.length" @click="reset">Zurücksetzen</button>
-            <button v-if="editor.isEditable" type="button" class="btn sm primary" @click="open = true">Bearbeiten</button>
+            <span class="pbe-ico"><Icon name="laws" :size="15" /></span>
+            <span class="pbe-title">
+                <b>Strafenrechner</b>
+                <span>{{ count ? `${count} ${count === 1 ? 'Tatbestand' : 'Tatbestände'}` : 'Noch keine Tatbestände' }}<template v-if="data.summary"> · {{ data.summary }}</template></span>
+            </span>
+            <button v-if="editor.isEditable" type="button" class="pbe-btn" :disabled="!data.items.length" @click="reset">Zurücksetzen</button>
+            <button v-if="editor.isEditable" type="button" class="pbe-btn primary" @click="open = true">Bearbeiten</button>
         </div>
         <!-- penaltyHtml maskiert alle Inhalte -->
         <div class="pbe-sum" v-html="html" />
@@ -63,12 +66,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 </template>
 
 <style scoped>
+/* Farben vom Blatt (helles/dunkles Papier), Akzent aus dem VantPad-Design */
 .pblock-edit {
-    margin: 10px 0;
-    border: 1px solid var(--line, #d0d4da);
+    margin: 12px 0;
+    border: 1px solid var(--ink-line);
     border-radius: 8px;
-    background: var(--bg-1, #fff);
-    color: var(--fg, inherit);
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 14px/1.45 var(--font);
     user-select: none;
 }
 .pblock-edit.sel {
@@ -80,24 +86,103 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--line, #d0d4da);
-    font-weight: 600;
-    font-size: 13px;
+    padding: 8px 10px 8px 12px;
+    background: var(--paper-th);
+    border-bottom: 1px solid var(--ink-line);
 }
-.pbe-bar .grow {
+.pbe-ico {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    color: var(--accent);
+    flex: none;
+}
+.pbe-title {
+    display: grid;
+    flex: 1;
     min-width: 0;
+    line-height: 1.2;
 }
-.pbe-sum {
-    padding: 4px 10px 10px;
+.pbe-title b {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--ink);
+}
+.pbe-title span {
+    font-size: 12px;
+    color: var(--ink-3);
+}
+.pbe-btn {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--ink-line);
+    background: transparent;
+    color: var(--ink-2);
+    font: 600 12.5px var(--font);
+    cursor: pointer;
+}
+.pbe-btn:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: var(--ink-3);
+}
+.pbe-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.pbe-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink, #fff);
+}
+.pbe-btn.primary:hover {
+    background: color-mix(in oklab, var(--accent) 85%, #fff);
+    color: var(--accent-ink, #fff);
 }
 .pbe-sum :deep(.pblock) {
     margin: 0;
     border: 0;
-    padding: 0;
+    border-radius: 0;
+    font-size: 13.5px;
 }
 .pbe-sum :deep(.pb-head) {
     display: none;
+}
+.pbe-sum :deep(.pb-table) {
+    margin: 0;
+}
+.pbe-sum :deep(.pb-table th) {
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-top: 0;
+}
+.pbe-sum :deep(.pb-table td) {
+    color: var(--ink);
+}
+.pbe-sum :deep(.pb-table tr:last-child td) {
+    border-bottom: 0;
+}
+.pbe-sum :deep(.pb-none) {
+    padding: 14px 12px;
+    color: var(--ink-3);
+    opacity: 1;
+}
+.pbe-sum :deep(.pb-total) {
+    background: color-mix(in oklab, var(--accent) 7%, transparent);
+}
+.pbe-sum :deep(.pb-total span) {
+    color: var(--ink-3);
+    opacity: 1;
+}
+.pbe-sum :deep(.pb-total b) {
+    color: var(--ink);
 }
 .pbe-overlay {
     position: fixed;
