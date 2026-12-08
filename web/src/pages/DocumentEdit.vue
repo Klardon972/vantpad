@@ -94,6 +94,11 @@ function insertVar(v: { key: string; example: string }) {
         time: now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
         datetime: `${now.toLocaleDateString('de-DE')}, ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
     };
+    if (v.key === 'strafenrechner') {
+        editorRef.value?.insert('\n```strafen\n{"items":[],"reduction":0}\n```\n');
+        showVars.value = false;
+        return;
+    }
     editorRef.value?.insert(map[v.key] ?? v.example);
     showVars.value = false;
 }
@@ -189,7 +194,7 @@ function insertVar(v: { key: string; example: string }) {
                         <h1 class="doc-title">{{ form.title || 'Ohne Titel' }}</h1>
                         <div v-if="form.state" class="doc-state">Stand: {{ form.state }}</div>
                     </template>
-                    <div class="paper-body" v-html="previewHtml" />
+                    <div class="paper-body paper-read" v-html="previewHtml" />
                 </DocSheet>
             </div>
 

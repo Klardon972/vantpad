@@ -92,6 +92,11 @@ describe('Dokumente', () => {
         expect(p.body.content).toContain('- Jonas Weber, geb. 02.11.1988');
         expect(p.body.content).toContain('Fahrzeug: LS 4021 (PKW)');
 
+        // Baustein Strafenrechner: wird zu einem leeren ```strafen-Block, den man im Dokument ausfüllt
+        const pen = await chief('POST', '/api/documents/templates/preview', { content: 'Tatvorwurf:\n{{strafenrechner}}' });
+        expect(pen.body.unknown).toEqual([]);
+        expect(pen.body.content).toContain('```strafen\n{"items":[],"reduction":0}\n```');
+
         const bad = await chief('POST', '/api/documents/templates/preview', { content: '{{citizen.schuhgroesse}} {{#citizens}}offen' });
         expect(bad.body.unknown).toContain('citizen.schuhgroesse');
         expect(bad.body.unknown.some((u: string) => u.includes('Ende fehlt'))).toBe(true);

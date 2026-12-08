@@ -12,6 +12,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { NUI } from '../lib/api';
 import { imageFrom, isUploadSrc, resolveUpload, uploadImage } from '../lib/uploads';
+import { PenaltyNode } from '../lib/penaltyNode';
 
 const props = defineProps<{ modelValue: string; placeholder?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [string] }>();
@@ -57,6 +58,7 @@ const editor = useEditor({
         TaskList,
         TaskItem.configure({ nested: true }),
         PaperImage.configure({ inline: false, allowBase64: false }),
+        PenaltyNode,
         Placeholder.configure({ placeholder: () => props.placeholder ?? 'Hier schreiben …' }),
         Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
     ],
@@ -185,6 +187,7 @@ defineExpose({ insert });
                 </template>
                 <button v-else type="button" title="Tabelle einfügen" :disabled="source" @click="chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()">Tabelle</button>
                 <button type="button" title="Trennlinie" :disabled="source" @click="chain().setHorizontalRule().run()">Linie</button>
+                <button type="button" title="Strafenrechner einfügen: Tatbestände direkt im Dokument auswählen" :disabled="source" @click="chain().insertContent({ type: 'penaltyBlock' }).run()">Strafen</button>
                 <button type="button" title="Bild einfügen (auch per Strg+V oder Hineinziehen)" :disabled="uploading > 0" @click="fileInput?.click()">{{ uploading ? 'Lädt …' : 'Bild' }}</button>
                 <slot name="insert" />
                 <span class="grow" />

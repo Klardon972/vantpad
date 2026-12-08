@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { NUI } from './api';
+import { penaltyHtml } from './penaltyBlock';
 
 // html: false → eingegebenes HTML wird als Text angezeigt (kein Einschleusen von Skripten)
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: true });
@@ -26,6 +27,14 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
         t.attrSet('src', 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
     }
     return defaultImage(tokens, idx, options, env, self);
+};
+
+// Strafenrechner-Baustein (```strafen … ```) als Tabelle mit Summen
+const defaultFence = md.renderer.rules.fence!;
+md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const t = tokens[idx];
+    if (t.info.trim() === 'strafen') return penaltyHtml(t.content);
+    return defaultFence(tokens, idx, options, env, self);
 };
 
 /** Markdown → sicheres HTML. Aufgabenlisten „- [ ]“ / „- [x]“ werden zu Kästchen. */

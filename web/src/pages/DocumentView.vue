@@ -251,7 +251,7 @@ const saveAccess = (entries: any[]) => act(() => put(`/api/documents/${id.value}
                             <h1 class="doc-title">{{ d.title }}</h1>
                             <div v-if="d.state" class="doc-state">Stand: {{ d.state }}</div>
                         </template>
-                        <div class="paper-body" v-html="html" />
+                        <div class="paper-body paper-read" v-html="html" />
                         <p v-if="!d.content?.trim()" class="empty">Dieses Dokument hat noch keinen Inhalt.</p>
                     </DocSheet>
                 </div>

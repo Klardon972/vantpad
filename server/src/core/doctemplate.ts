@@ -71,6 +71,12 @@ export const TEMPLATE_VARS: { group: string; vars: TemplateVar[] }[] = [
         ],
     },
     {
+        group: 'Bausteine',
+        vars: [
+            { key: 'strafenrechner', label: 'Strafenrechner (im Dokument Tatbestände auswählen)', example: '[Strafenrechner]' },
+        ],
+    },
+    {
         group: 'Listen',
         vars: [
             { key: '#citizens', label: 'Alle Personen (Abschnitt)', example: '{{#citizens}}- {{name}}, geb. {{dob}}\n{{/citizens}}' },
@@ -123,6 +129,13 @@ export function vehicleVars(v: Vehicle, ownerName?: string | null) {
     return { plate: v.plate, model, type: v.type ? (TYPES[v.type] ?? v.type) : '', owner: ownerName ?? '' };
 }
 
+/**
+ * Leerer Strafenrechner-Block. Im Dokument wählt man darin Tatbestände aus (Editor), gespeichert wird die Auswahl
+ * plus ein Abbild des Ergebnisses als JSON in einem Codeblock „strafen“ – so bleibt ein Dokument auch nach
+ * Gesetzesänderungen so, wie es veröffentlicht wurde.
+ */
+export const PENALTY_BLOCK = '\n```strafen\n{"items":[],"reduction":0}\n```\n';
+
 export interface RenderData {
     me: Record<string, string>;
     citizens: Record<string, string>[];
@@ -144,6 +157,7 @@ export function buildScope(data: RenderData): Record<string, unknown> {
         vehicle: data.vehicles[0] ?? null,
         documents: data.documents,
         document: data.documents[0] ?? null,
+        strafenrechner: PENALTY_BLOCK,
     };
 }
 

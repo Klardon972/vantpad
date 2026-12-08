@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Brand from './components/Brand.vue';
 import AppDialog from './components/AppDialog.vue';
 import CommandPalette from './components/CommandPalette.vue';
+import ImageViewer from './components/ImageViewer.vue';
 import Icon from './components/Icon.vue';
 import NotificationBell from './components/NotificationBell.vue';
 import SuperuserSwitch from './components/SuperuserSwitch.vue';
@@ -178,6 +179,7 @@ function isActive(to: string) {
         </div>
 
         <CommandPalette v-model="palette" />
+        <ImageViewer />
     </div>
 </template>
 

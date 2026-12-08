@@ -240,7 +240,7 @@ async function remove() {
                             </div>
                             <div class="sheet-pad">
                                 <!-- eslint-disable-next-line vue/no-v-html -->
-                                <div class="paper-body" @click="onContentClick" v-html="preview ? renderMarkdown(resolveWikiLinks(preview.content, data?.pages ?? [])) : html" />
+                                <div class="paper-body paper-read" @click="onContentClick" v-html="preview ? renderMarkdown(resolveWikiLinks(preview.content, data?.pages ?? [])) : html" />
                                 <p v-if="!preview && !page.content.trim()" class="empty">Diese Seite ist noch leer.</p>
                             </div>
                             <div v-if="!preview && page.children.length" class="sheet-pad kids">
