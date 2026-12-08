@@ -3,6 +3,7 @@
 // mit gewählten Tatbeständen und Summen. Der Server rechnet verbindlich.
 // Ergebnis in die Bürgerakte (mit Punkten) und/oder als Dokument-Entwurf speichern oder als Text kopieren.
 // Schmal (Tablet hochkant): die Akte ist eine unten angeheftete, aufklappbare Leiste.
+import { copyText } from '../lib/clipboard';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
@@ -13,6 +14,9 @@ import { get, post } from '../lib/api';
 import { money, variantSummary } from '../lib/laws';
 import { session } from '../lib/session';
 
+// Eingebettet (Strafenrechner-Baustein im Dokument): ohne Seitenkopf und Bürgerakte, mit „Speichern“ ins Dokument
+const props = defineProps<{ embedded?: boolean; initial?: { items: any[]; reduction: number } | null }>();
+const emit = defineEmits<{ save: [data: any]; cancel: [] }>();
 const route = useRoute();
 const router = useRouter();
 
@@ -71,6 +75,17 @@ onMounted(async () => {
                 return { id: b.id, slug: b.slug, short: r.book.short, title: r.book.title, laws: r.laws.filter((l: any) => l.variants.length).map((l: any) => ({ ...l, short: r.book.short })) };
             }),
         );
+        if (props.embedded) {
+            // Auswahl aus dem Dokument übernehmen (Vorschriften, die es nicht mehr gibt, fallen weg)
+            sel.value = (props.initial?.items ?? [])
+                .map((it: any) => {
+                    const l = lawById(Number(it.lawId));
+                    return l && l.variants[it.variant] ? { law: l, short: l.short, variant: Number(it.variant) || 0, count: Math.min(99, Math.max(1, Number(it.count) || 1)), mode: it.mode ?? null, jail: it.jail ?? null } : null;
+                })
+                .filter(Boolean) as Sel[];
+            reduction.value = Number(props.initial?.reduction) || 0;
+            return;
+        }
         // Auswahl übersteht Seitenwechsel (z. B. kurz ins Gesetz schauen)
         const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null');
         if (saved?.sel?.length) {
@@ -95,7 +110,7 @@ onMounted(async () => {
 watch(
     [sel, reduction, openBooks],
     () => {
-        sessionStorage.setItem(STORE, JSON.stringify({ sel: sel.value, reduction: reduction.value, open: openBooks.value }));
+        if (!props.embedded) sessionStorage.setItem(STORE, JSON.stringify({ sel: sel.value, reduction: reduction.value, open: openBooks.value }));
     },
     { deep: true },
 );
@@ -265,16 +280,44 @@ async function save() {
         });
     }, 'Gespeichert.');
 }
+// ---------------------------------------------------------------- Eingebettet: ins Dokument übernehmen
+const applying = ref(false);
+async function applyToDocument() {
+    const items = sel.value.map((s) => ({ lawId: s.law.id, variant: s.variant, count: s.count, mode: s.mode, jail: s.jail }));
+    if (!items.length) return emit('save', { items: [], reduction: 0 });
+    applying.value = true;
+    await act(async () => {
+        const r = await post<any>('/api/laws/calculate', { items, reduction: reduction.value });
+        emit('save', {
+            items,
+            reduction: reduction.value,
+            lines: r.lines.map((l: any) => ({ ref: l.ref, title: l.title, label: l.label, count: l.count, mode: l.mode, jail: l.jail, fine: l.fine, points: l.points, extra: l.extra ?? null })),
+            totals: r.totals,
+            summary: r.summary,
+        });
+    });
+    applying.value = false;
+}
+
 async function copy() {
     if (!result.value) return;
-    await navigator.clipboard?.writeText(result.value.markdown);
+    await copyText(result.value.markdown);
     notice.value = 'Als Text kopiert.';
 }
 </script>
 
 <template>
-    <div class="page calc-page">
-        <PageHeader sub="Tatbestände suchen und hinzufügen. Haft, Geldstrafe und Punkte werden laufend zusammengerechnet.">
+    <div class="page calc-page" :class="{ embedded }">
+        <div v-if="embedded" class="emb-head">
+            <div class="grow">
+                <h2>Strafenrechner</h2>
+                <p class="faint small">Tatbestände links hinzufügen. „Speichern“ trägt alles ins Dokument ein.</p>
+            </div>
+            <button class="btn sm ghost" @click="emit('cancel')">Abbrechen</button>
+            <button class="btn sm" :disabled="!sel.length" @click="clearAll">Zurücksetzen</button>
+            <button class="btn sm primary" :disabled="applying || loading" @click="applyToDocument">{{ applying ? 'Speichert …' : 'Speichern' }}</button>
+        </div>
+        <PageHeader v-else sub="Tatbestände suchen und hinzufügen. Haft, Geldstrafe und Punkte werden laufend zusammengerechnet.">
             <RouterLink to="/laws" class="btn sm ghost">Zum Gesetzbuch</RouterLink>
         </PageHeader>
         <div v-if="error" class="error-box">{{ error }}</div>
@@ -442,7 +485,18 @@ async function copy() {
                                     <span class="faint small">Punkte</span><strong>{{ totals.points }}</strong>
                                 </div>
                             </div>
-                            <template v-if="result && sel.length">
+                            <template v-if="result && sel.length && embedded">
+                                <label class="reduce small">
+                                    Minderung
+                                    <input v-model.number="reduction" type="range" min="0" max="100" step="5" class="grow" />
+                                    <strong>{{ reduction }} %</strong>
+                                </label>
+                                <p v-if="reduction" class="faint small">Ohne Minderung: {{ totals.rawJail }} HE · {{ money(totals.rawFine) }}</p>
+                                <div class="acts">
+                                    <button class="btn sm primary" :disabled="applying" @click="applyToDocument">Speichern und ins Dokument</button>
+                                </div>
+                            </template>
+                            <template v-if="result && sel.length && !embedded">
                                 <label class="reduce small">
                                     Minderung
                                     <input v-model.number="reduction" type="range" min="0" max="100" step="5" class="grow" />
@@ -481,6 +535,25 @@ async function copy() {
 <style scoped>
 .calc-page {
     padding-bottom: var(--s5);
+}
+.calc-page.embedded {
+    height: 100%;
+    max-width: none;
+    padding: var(--s4);
+    overflow: auto;
+}
+.emb-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    margin-bottom: var(--s3);
+}
+.emb-head h2 {
+    font-size: 17px;
+}
+.emb-head p {
+    margin: 2px 0 0;
 }
 .notice {
     padding: 8px 12px;

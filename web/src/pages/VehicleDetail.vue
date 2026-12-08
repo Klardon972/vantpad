@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { ask } from '../lib/dialog';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -64,7 +65,7 @@ const ACT: Record<string, string> = { wanted_set: 'hat zur Fahndung ausgeschrieb
                 <VehicleModel :info="d.vehicle.modelInfo" :raw="d.vehicle.model" size="lg" />
             </div>
             <header class="vhead">
-                <span class="plate big">{{ d.vehicle.plate }}</span>
+                <span class="plate big"><CopyText :text="d.vehicle.plate" /></span>
                 <div class="vmeta">
                     <div class="vm"><span class="l">Typ</span><span>{{ TYPES[d.vehicle.type] ?? d.vehicle.type ?? '–' }}</span></div>
                     <div class="vm">

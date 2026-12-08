@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '../lib/clipboard';
 import { ask } from '../lib/dialog';
 // Gesetzbuch: Gesetze lesen, durchsuchen und (mit Recht) bearbeiten. Rechner unter /laws/calculator.
 import { computed, onMounted, reactive, ref, watch } from 'vue';
@@ -89,7 +90,7 @@ function goTo(h: any) {
     router.push({ path: `/laws/${h.book.slug}`, query: { law: h.id } });
 }
 function cite(l: any) {
-    navigator.clipboard?.writeText(`§ ${l.num} ${book.value.short} – ${l.title}`);
+    copyText(`§ ${l.num} ${book.value.short} – ${l.title}`);
     notice.value = 'Zitat kopiert.';
 }
 

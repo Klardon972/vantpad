@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Dokumente zur Person: Filter nach Bezug/Status, Suche, neues Dokument für diese Person.
+import CopyText from '../../components/CopyText.vue';
 import { computed, onMounted, ref } from 'vue';
 import Icon from '../../components/Icon.vue';
 import { get } from '../../lib/api';
@@ -76,7 +77,7 @@ const c = computed(() => data.value.citizen);
             </thead>
             <tbody>
                 <tr v-for="d in list" :key="d.id" class="clickable" @click="$router.push(`/documents/${d.id}`)">
-                    <td class="faint nowrap">Dok-{{ d.id }}</td>
+                    <td class="faint nowrap" @click.stop><CopyText :text="`Dok-${d.id}`" /></td>
                     <td>
                         <strong>{{ d.title }}</strong>
                         <span v-if="d.draft" class="chip tiny">Entwurf</span>

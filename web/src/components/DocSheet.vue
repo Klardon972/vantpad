@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Ein Blatt Papier mit Briefkopf der Fraktion, Titel (Slot), Inhalt (Default-Slot), Unterschrift und Dienstsiegel.
+import CopyText from './CopyText.vue';
 import { computed, ref, watchEffect } from 'vue';
 import { get } from '../lib/api';
 import { session } from '../lib/session';
@@ -72,10 +73,10 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
             </div>
             <dl class="lh-meta">
                 <dt>Dokument-Nr.</dt>
-                <dd class="lh-docno">{{ docNo }}</dd>
+                <dd class="lh-docno"><CopyText v-if="number" :text="docNo" /><template v-else>{{ docNo }}</template></dd>
                 <template v-if="fileNo">
                     <dt>Aktenzeichen</dt>
-                    <dd>{{ fileNo }}</dd>
+                    <dd><CopyText :text="fileNo" /></dd>
                 </template>
                 <dt>Datum</dt>
                 <dd>{{ dateText }}</dd>

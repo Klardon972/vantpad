@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import DocSheet from '../components/DocSheet.vue';
@@ -111,7 +112,7 @@ function insertVar(v: { key: string; example: string }) {
             <router-link :to="`/documents/${id}`" class="btn ghost sm" title="Zum Dokument"><Icon name="back" :size="14" /><span class="hide-narrow">Zurück</span></router-link>
             <div class="appbar-title">
                 <span class="mode">{{ form.draft ? 'Entwurf bearbeiten' : 'Dokument bearbeiten' }}</span>
-                <span class="docid">Dok-{{ id }}</span>
+                <span class="docid"><CopyText :text="`Dok-${id}`" /></span>
             </div>
             <div v-if="d && !d.noAccess && d.can?.edit" class="seg" role="tablist" aria-label="Ansicht">
                 <button type="button" role="tab" :aria-selected="view === 'write'" :class="{ on: view === 'write' }" @click="view = 'write'">Schreiben</button>

@@ -99,6 +99,43 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+/* Lange Namen, Rufnamen, Kennungen: umbrechen statt über Nachbarn zu laufen.
+   In Flex-/Grid-Zeilen dürfen Kinder schrumpfen (min-width: 0), sonst schieben lange Wörter alles hinaus. */
+body {
+    overflow-wrap: anywhere;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+dd,
+dt,
+li,
+td,
+th,
+label,
+summary {
+    min-width: 0;
+}
+/* Kurze Kennzeichnungen bleiben einzeilig, schrumpfen aber nicht unter ihren Inhalt */
+.chip,
+.btn,
+.badge,
+.tag,
+.kbd {
+    flex-shrink: 0;
+    overflow-wrap: normal;
+}
+/* Text in Leseansichten, Tabellen und Karten bleibt markier- und kopierbar */
+.table td,
+.panel,
+.card,
+dd,
+.mono {
+    user-select: text;
+}
+
 a {
     color: inherit;
     text-decoration: none;
@@ -370,8 +407,9 @@ textarea.input {
 }
 .table td {
     height: calc(var(--row) + 10px);
-    padding: 0 var(--s3);
+    padding: 4px var(--s3);
     border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
 }
 .table tr.clickable {
     cursor: pointer;

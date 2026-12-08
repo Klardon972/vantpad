@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Telefonnummer: im Spiel-Tablet anklicken → Tablet schließt, Handy (lb-phone) öffnet sich und ruft an.
 // Außerhalb des Spiels (Browser): Nummer kopieren.
+import { copyText } from '../lib/clipboard';
 import { ref } from 'vue';
 
 const props = defineProps<{ number: string | null | undefined }>();
@@ -13,7 +14,7 @@ function call() {
         window.parent.postMessage({ type: 'vantpad:call', number: String(props.number) }, '*');
         done.value = 'ruft an …';
     } else {
-        navigator.clipboard?.writeText(String(props.number));
+        copyText(String(props.number));
         done.value = 'kopiert';
     }
     setTimeout(() => (done.value = ''), 2000);

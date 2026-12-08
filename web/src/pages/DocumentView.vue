@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '../lib/clipboard';
 import PaperToneToggle from '../components/PaperToneToggle.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -65,7 +66,7 @@ function printDoc() {
     window.print();
 }
 function copyLink() {
-    navigator.clipboard?.writeText(`${location.origin}/documents/${id.value}`);
+    copyText(`${location.origin}/documents/${id.value}`);
     notice.value = 'Link kopiert.';
 }
 

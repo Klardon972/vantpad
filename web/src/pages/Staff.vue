@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { ask } from '../lib/dialog';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -393,7 +394,7 @@ const sub = computed(() => (ov.value ? `${ov.value.faction.label} · ${ov.value.
                 </thead>
                 <tbody>
                     <tr v-for="m in col.colleagues" :key="m.identifier" class="clickable" @click="$router.push(`/staff/${encodeURIComponent(m.identifier)}`)">
-                        <td class="muted dn">{{ m.serviceNo ?? '–' }}</td>
+                        <td class="muted dn" @click.stop><CopyText v-if="m.serviceNo" :text="m.serviceNo" /><template v-else>–</template></td>
                         <td>
                             <strong>{{ m.name }}</strong>
                             <span v-if="m.num" class="faint small"> Stb-{{ m.num }}</span>

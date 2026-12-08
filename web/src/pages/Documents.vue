@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
@@ -215,7 +216,7 @@ const groupedTemplates = computed(() => {
             </thead>
             <tbody>
                 <tr v-for="d in items" :key="d.id" class="clickable" @click="router.push(`/documents/${d.id}`)">
-                    <td class="faint nowrap">Dok-{{ d.id }}</td>
+                    <td class="faint nowrap" @click.stop><CopyText :text="`Dok-${d.id}`" /></td>
                     <td>
                         <strong>{{ d.title }}</strong>
                         <span v-if="d.draft" class="chip warn tiny">Entwurf</span>

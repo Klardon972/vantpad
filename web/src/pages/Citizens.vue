@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -67,7 +68,7 @@ const sexLabel = (s: string | null) => (s === 'm' ? 'männlich' : s === 'f' ? 'w
             </thead>
             <tbody>
                 <tr v-for="c in results" :key="c.identifier" class="clickable" @click="router.push(`/citizens/${encodeURIComponent(c.identifier)}`)">
-                    <td class="faint mono">{{ c.num ? `Stb-${c.num}` : '–' }}</td>
+                    <td class="faint mono" @click.stop><CopyText v-if="c.num" :text="`Stb-${c.num}`" /><template v-else>–</template></td>
                     <td>
                         <strong>{{ c.lastname }}</strong>, {{ c.firstname }}
                         <span v-if="c.wanted" class="chip bad tiny">Fahndung</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '../lib/clipboard';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Brand from '../components/Brand.vue';
@@ -232,7 +233,7 @@ const progress = computed(() => {
 });
 
 function copy(text: string) {
-    navigator.clipboard?.writeText(text);
+    copyText(text);
 }
 </script>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import GtaMap, { type LegendEntry, type MapItem } from '../components/GtaMap.vue';
@@ -389,11 +390,13 @@ function newDispatch(at: { x: number; y: number }) {
             <button v-for="u in unitsShown" :key="u.id" class="unit" @click="openUnit(u)">
                 <span class="ini" :style="{ background: u.color }">{{ u.initials }}</span>
                 <span class="u-main">
-                    <span class="u-name">{{ u.name }}</span>
-                    <span class="faint small">{{ u.members.join(', ') || 'niemand online' }}</span>
+                    <span class="u-top">
+                        <span class="u-name">{{ u.name }}</span>
+                        <span v-if="u.dispatchIds.length" class="faint small u-no">#{{ u.dispatchIds.join(', #') }}</span>
+                    </span>
+                    <span class="faint small u-sub">{{ u.members.join(', ') || 'niemand online' }}</span>
+                    <span class="chip tiny u-chip" :class="UNIT_STATUS[u.status]?.tone">{{ UNIT_STATUS[u.status]?.label }}</span>
                 </span>
-                <span class="chip tiny" :class="UNIT_STATUS[u.status]?.tone">{{ UNIT_STATUS[u.status]?.label }}</span>
-                <span v-if="u.dispatchIds.length" class="faint small">#{{ u.dispatchIds.join(', #') }}</span>
             </button>
             <p v-if="unitFilter && !unitsShown.length && !emdShown.length" class="faint small">Keine Einheit gefunden.</p>
             <template v-if="emdShown.length">
@@ -401,11 +404,13 @@ function newDispatch(at: { x: number; y: number }) {
                 <button v-for="u in emdShown" :key="u.callsign" class="unit" @click="openEmd(u)">
                     <span class="ini emd" :title="u.statusText ?? ''">{{ u.status ?? '–' }}</span>
                     <span class="u-main">
-                        <span class="u-name">{{ u.callsign }}</span>
-                        <span class="faint small">{{ [u.vehicleType, u.crew.map((c: any) => c.name).join(', '), u.radioChannel ? `Kanal ${u.radioChannel}` : ''].filter(Boolean).join(' · ') }}</span>
+                        <span class="u-top">
+                            <span class="u-name">{{ u.callsign }}</span>
+                            <span v-if="u.dispatch" class="faint small u-no">E {{ u.dispatch }}</span>
+                        </span>
+                        <span class="faint small u-sub">{{ [u.vehicleType, u.crew.map((c: any) => c.name).join(', '), u.radioChannel ? `Kanal ${u.radioChannel}` : ''].filter(Boolean).join(' · ') }}</span>
+                        <span v-if="u.statusText" class="chip tiny u-chip" :class="emdTone(u.status)">{{ u.statusText }}</span>
                     </span>
-                    <span v-if="u.statusText" class="chip tiny" :class="emdTone(u.status)">{{ u.statusText }}</span>
-                    <span v-if="u.dispatch" class="faint small">E {{ u.dispatch }}</span>
                 </button>
             </template>
         </div>
@@ -416,7 +421,7 @@ function newDispatch(at: { x: number; y: number }) {
                 <strong>{{ selected.v.name }}</strong>
                 <div class="muted small">
                     {{ factionById.get(selected.v.factionId)?.label }}<template v-if="info?.rank"> · {{ info.rank }}</template>
-                    <template v-if="info?.serviceNo ?? selected.v.serviceNo"> · DN {{ info?.serviceNo ?? selected.v.serviceNo }}</template>
+                    <template v-if="info?.serviceNo ?? selected.v.serviceNo"> · DN <CopyText :text="info?.serviceNo ?? selected.v.serviceNo" /></template>
                 </div>
                 <div v-if="info?.labels?.length" class="lbls">
                     <span v-for="l in info.labels" :key="l.name" class="lbl" :style="{ '--c': l.color }">{{ l.name }}</span>
@@ -655,14 +660,46 @@ function newDispatch(at: { x: number; y: number }) {
     font-weight: 700;
     color: #fff;
 }
+.unit {
+    align-items: flex-start;
+}
+.unit .ini {
+    flex: none;
+    margin-top: 1px;
+}
 .u-main {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
     flex: 1;
     min-width: 0;
 }
+.u-top {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
 .u-name {
+    flex: 1;
+    min-width: 0;
     font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.u-no {
+    flex: none;
+}
+.u-sub {
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+.u-chip {
+    max-width: 100%;
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .lm {
     position: relative;

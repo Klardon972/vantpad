@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Bürgerakte: Ausweis-Kopf mit Schnellaktionen, darunter Reiter für die Unterseiten (siehe pages/citizen/*).
+import { copyText } from '../lib/clipboard';
 import { computed, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -44,7 +45,7 @@ function togglePin() {
 }
 async function copy(t: string, what: string) {
     try {
-        await navigator.clipboard?.writeText(t);
+        if (!(await copyText(t))) return;
         copied.value = what;
         setTimeout(() => copied.value === what && (copied.value = ''), 1400);
     } catch {

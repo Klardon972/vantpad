@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyText from '../components/CopyText.vue';
 import { ask } from '../lib/dialog';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -179,7 +180,7 @@ const showTimeclock = computed(() => !!p.value?.timeclock);
             <section class="panel head">
                 <RankBadge :grade="p.grade" :max="maxGrade" :color="session.me?.faction?.color" :size="40" />
                 <div class="who">
-                    <h2>{{ p.name }}<span v-if="p.num" class="faint stbno"> Stb-{{ p.num }}</span></h2>
+                    <h2>{{ p.name }}<span v-if="p.num" class="faint stbno"> <CopyText :text="`Stb-${p.num}`" /></span></h2>
                     <div class="muted">
                         {{ p.rank }}
                         <template v-if="!p.current"> · <span class="chip bad">ausgetreten {{ ago(p.leftAt) }}</span></template>
