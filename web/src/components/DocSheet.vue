@@ -23,7 +23,6 @@ interface FactionInfo {
     label: string;
     color: string;
 }
-const base = import.meta.env.BASE_URL;
 
 // Fraktionen nur einmal laden (Serveradmins sehen alle, sonst nur die eigene)
 const cache: { list: FactionInfo[] | null; loading: Promise<FactionInfo[]> | null } = ((globalThis as any).__vpFactionCache ??= { list: null, loading: null });
@@ -40,7 +39,7 @@ const faction = computed<FactionInfo | null>(() => {
     return factions.value.find((f) => f.id === props.factionId) ?? null;
 });
 const color = computed(() => faction.value?.color ?? '#8b5cf6');
-const orgName = computed(() => faction.value?.label ?? 'VantageRP');
+const orgName = computed(() => faction.value?.label ?? 'Vantage City');
 const shortName = computed(() =>
     orgName.value
         .split(/\s+/)
@@ -66,7 +65,7 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
         <div v-if="draft" class="watermark"><span>ENTWURF</span></div>
         <div class="lh-stripe" :style="{ background: color }" />
         <header class="lh sheet-pad">
-            <div class="lh-emblem" :style="{ '--fc': color }"><img :src="`${base}brand/logo.png`" alt="VantageRP" /></div>
+            <div class="lh-emblem" :style="{ '--fc': color }">{{ shortName || 'VC' }}</div>
             <div class="lh-org">
                 <div class="lh-name">{{ orgName }}</div>
                 <div class="lh-sub">Vantage City · Amtliches Schriftstück</div>

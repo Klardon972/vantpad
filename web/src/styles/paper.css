@@ -101,21 +101,19 @@
     height: 6px;
     border-radius: 3px 3px 0 0;
 }
-/* Logo auf dunklem Schild (das silberne VANTAGE braucht dunklen Grund), Fraktionsfarbe als Rahmen */
+/* Dienststellen-Kürzel in Fraktionsfarbe (kein Server-Logo auf amtlichen Schriftstücken) */
 .lh-emblem {
     flex: none;
+    min-width: 58px;
     height: 58px;
-    padding: 0 14px;
+    padding: 0 10px;
     border-radius: 10px;
     display: grid;
     place-items: center;
-    background: #120f19;
-    box-shadow: inset 0 0 0 2px var(--fc, #8b5cf6);
-}
-.lh-emblem img {
-    display: block;
-    height: 30px;
-    width: auto;
+    border: 2px solid var(--fc, #8b5cf6);
+    color: var(--fc, #8b5cf6);
+    font: 800 17px/1 var(--display);
+    letter-spacing: 0.04em;
 }
 .lh-org {
     flex: 1;
@@ -537,6 +535,7 @@
    Umschaltbar pro Person (prefs.paperTone, gesetzt als <html data-paper="dark">).
    Graublaues Blatt statt Schwarz; alle Textfarben mindestens WCAG AA auf --paper. */
 [data-paper='dark'] .sheet,
+[data-paper='dark'] .write-sheet,
 [data-paper='dark'] .paper-body {
     --paper: #1e2330;
     --paper-edge: #2a3142;
@@ -562,6 +561,9 @@
 }
 [data-paper='dark'] .lh-emblem {
     background: #11141c;
+}
+[data-paper='dark'] .write-sheet {
+    color-scheme: dark !important;
 }
 [data-paper='dark'] .stamp {
     opacity: 0.85;

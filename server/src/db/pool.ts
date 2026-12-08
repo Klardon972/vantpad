@@ -23,8 +23,13 @@ export function createPool(cfg: DbConfig): Pool {
         supportBigNumbers: true,
         timezone: 'Z',
     });
-    // Sitzung auf UTC stellen, sonst verschieben sich TIMESTAMP-Werte um die Zeitzone des DB-Servers
-    (pool as any).pool.on('connection', (conn: any) => conn.query("SET time_zone = '+00:00'"));
+    // Sitzung auf UTC stellen, sonst verschieben sich TIMESTAMP-Werte um die Zeitzone des DB-Servers.
+    // Zeichensatz ausdrücklich setzen: Manche MariaDB-Server (skip-character-set-client-handshake, latin1 als
+    // Vorgabe) übergehen den Wunsch aus dem Verbindungsaufbau – dann werden Umlaute zu „?“.
+    (pool as any).pool.on('connection', (conn: any) => {
+        conn.query('SET NAMES utf8mb4');
+        conn.query("SET time_zone = '+00:00'");
+    });
     return pool;
 }
 

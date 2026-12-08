@@ -141,7 +141,7 @@ export interface SyncReport {
  * - Unkritisch, wird direkt angewendet und protokolliert: Rang umbenannt, Mitarbeiterliste aktualisiert.
  * - Kritisch, wird nur vorgeschlagen: neuer Job als Fraktion, neuer Rang (mit Rechte-Vorschlag), entfernter Rang.
  */
-/** Gibt allen Rängen einer Fraktion die vorgeschlagenen Rechte für neu eingeschaltete Module (bestehende Rechte bleiben). */
+/** Gibt allen RÃ¤ngen einer Fraktion die vorgeschlagenen Rechte fÃ¼r neu eingeschaltete Module (bestehende Rechte bleiben). */
 export async function grantModulePermissions(pool: Pool, factionId: number, modules: ModuleId[]) {
     if (!modules.length) return;
     const [ranks] = await pool.query<Row[]>('SELECT id, name, label FROM vp_ranks WHERE faction_id = ? ORDER BY grade', [factionId]);
@@ -155,8 +155,8 @@ export async function grantModulePermissions(pool: Pool, factionId: number, modu
 }
 
 /**
- * Fraktionen, die mit einer älteren, unpassenden Vorlage angelegt wurden (z. B. Bundeswehr als „Regierung“),
- * auf die passende Vorlage heben: fehlende Module einschalten und Rechte dafür vergeben. Läuft nur einmal je Fraktion.
+ * Fraktionen, die mit einer Ã¤lteren, unpassenden Vorlage angelegt wurden (z. B. Bundeswehr als â€žRegierungâ€œ),
+ * auf die passende Vorlage heben: fehlende Module einschalten und Rechte dafÃ¼r vergeben. LÃ¤uft nur einmal je Fraktion.
  */
 export async function upgradeTemplates(pool: Pool): Promise<string[]> {
     const done: string[] = [];

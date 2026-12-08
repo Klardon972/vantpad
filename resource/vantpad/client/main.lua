@@ -105,7 +105,9 @@ RegisterNetEvent('vantpad:login', function(url, err)
     SendNUIMessage({ type = 'load', url = url })
 end)
 
+local lastToggle = -10000
 local function toggle()
+    lastToggle = GetGameTimer()
     if open then
         setOpen(false)
         return
@@ -120,9 +122,26 @@ RegisterKeyMapping(Config.TabletCommand, 'VantPad-Tablet öffnen', 'keyboard', C
 
 -- ------------------------------------------------------------------ Konto (/vantpad)
 local accountOpen = false
+-- Früher hieß der Tablet-Befehl selbst "vantpad". FiveM merkt sich Tastenbelegungen beim Spieler je Befehlsname,
+-- deshalb löst F5 bei vielen Spielern weiterhin "vantpad" aus. Kommt der Befehl von der Tablet-Taste (Taste gerade
+-- gedrückt oder das Tablet wurde im selben Moment umgeschaltet), wird er wie die Taste behandelt, nicht als Konto-Abfrage.
+local FKEYS = { F1 = 0x70, F2 = 0x71, F3 = 0x72, F4 = 0x73, F5 = 0x74, F6 = 0x75, F7 = 0x76, F8 = 0x77, F9 = 0x78, F10 = 0x79, F11 = 0x7A, F12 = 0x7B }
+local function tabletKeyDown()
+    local vk = FKEYS[tostring(Config.TabletKey or ''):upper()]
+    if not vk or not IsRawKeyDown then return false end
+    local ok, down = pcall(IsRawKeyDown, vk)
+    return ok and down == true
+end
+
 if Config.AccountCommand then
     RegisterCommand(Config.AccountCommand, function()
-        TriggerServerEvent('vantpad:account', 'info')
+        local viaKey = tabletKeyDown()
+        CreateThread(function()
+            Wait(150) -- falls beide Belegungen auf derselben Taste liegen, läuft "tablet" ggf. erst danach
+            if GetGameTimer() - lastToggle < 400 then return end -- Taste hat das Tablet schon umgeschaltet
+            if viaKey then return toggle() end
+            TriggerServerEvent('vantpad:account', 'info')
+        end)
     end, false)
 end
 
