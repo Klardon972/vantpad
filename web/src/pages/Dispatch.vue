@@ -2,12 +2,13 @@
 import { ask, askText } from '../lib/dialog';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import GtaMap, { type MapItem } from '../components/GtaMap.vue';
+import GtaMap, { type LegendEntry, type MapItem } from '../components/GtaMap.vue';
 import PageHeader from '../components/PageHeader.vue';
 import { api, get, post, put } from '../lib/api';
 import { DISPATCH_STATUS, MODE_LABELS, SOURCE_LABELS, UNIT_STATUS, describeFeed } from '../lib/dispatch';
 import { ago, dateTime } from '../lib/format';
 import { session } from '../lib/session';
+import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey } from '../lib/mapStatus';
 
 const route = useRoute();
 const router = useRouter();
@@ -60,6 +61,16 @@ const mine = computed(() => (st.value?.myUnit ? unitById.value.get(st.value.myUn
 const myPending = computed(() => (mine.value?.assignments ?? []).filter((a: any) => a.state === 'pending'));
 const myActive = computed(() => (mine.value?.assignments ?? []).filter((a: any) => a.state === 'accepted'));
 const dispatchById = computed(() => new Map<number, any>((st.value?.dispatches ?? []).map((d: any) => [d.id, d])));
+// Suche in der Einsatzliste (Nummer, Text, PLZ, Melder, Einheit)
+const dispatchFilter = ref('');
+const dispatchesShown = computed(() => {
+    const q = dispatchFilter.value.trim().toLowerCase();
+    const list = st.value?.dispatches ?? [];
+    if (!q) return list;
+    return list.filter((d: any) =>
+        [`#${d.id}`, d.message, d.postal, d.creatorName, ...d.units.map((u: any) => unitById.value.get(u.unitId)?.name), ...d.units.map((u: any) => unitById.value.get(u.unitId)?.initials)].some((v) => String(v ?? '').toLowerCase().includes(q)),
+    );
+});
 
 // ---------------------------------------------------------------- Auswahl / Detail
 const selected = ref<number | null>(null);
@@ -111,71 +122,136 @@ async function submitCreate() {
 
 // ---------------------------------------------------------------- Karte
 const showMap = ref(true);
+// Ebenen der Leitstellen-Karte; markiert = Einheit, deren Position auf der Karte hervorgehoben ist
+const mapLayers = reactive({ dispatches: true, units: true, emd: true, others: true, cluster: true });
+const markedUnit = ref<string | null>(null);
+const mapCounts = computed(() => ({
+    dispatches: (st.value?.dispatches ?? []).filter((d: any) => d.x != null).length,
+    units: (st.value?.units ?? []).filter((u: any) => u.position).length,
+    emd: (st.value?.emd?.vehicles ?? []).filter((v: any) => v.position).length,
+    others: (st.value?.onDuty ?? []).filter((p: any) => !p.unit && p.position).length,
+}));
 const mapItems = computed<MapItem[]>(() => {
     if (!st.value) return [];
     const items: MapItem[] = [];
-    for (const d of st.value.dispatches) {
-        if (d.x == null) continue;
-        items.push({
-            id: `d${d.id}`,
-            kind: 'dispatch',
-            x: d.x,
-            y: d.y,
-            color: d.status === 'need_assistance' ? '#f43f5e' : ['new', 'unassigned'].includes(d.status) ? '#f59e0b' : '#3b82f6',
-            label: `#${d.id}`,
-            title: d.message,
-            pulse: d.status === 'need_assistance' || (d.status === 'new' && Date.now() - new Date(d.createdAt).getTime() < 60000),
-            selected: selected.value === d.id,
-        });
-    }
-    for (const u of st.value.units) {
-        if (!u.position) continue;
-        items.push({ id: `u${u.id}`, kind: 'player', x: u.position.x, y: u.position.y, color: u.color, label: u.initials, title: `${u.name} · ${UNIT_STATUS[u.status].label}` });
-    }
+    const mark = markedUnit.value;
+    if (mapLayers.dispatches)
+        for (const d of st.value.dispatches) {
+            if (d.x == null) continue;
+            items.push({
+                id: `d${d.id}`,
+                kind: 'dispatch',
+                x: d.x,
+                y: d.y,
+                color: dispatchColor(d.status),
+                label: `#${d.id}`,
+                title: d.message,
+                pulse: d.status === 'need_assistance' || (d.status === 'new' && Date.now() - new Date(d.createdAt).getTime() < 60000),
+                important: d.status === 'need_assistance',
+                selected: selected.value === d.id,
+                // Verbindung zu den zugewiesenen bzw. angefragten Einheiten (gestrichelt = angefragt)
+                links: d.units.map((u: any) => ({ to: `u${u.unitId}`, pending: u.state === 'pending' })),
+            });
+        }
+    if (mapLayers.units)
+        for (const u of st.value.units) {
+            if (!u.position) continue;
+            const s = unitStatusKey(u.status);
+            items.push({
+                id: `u${u.id}`,
+                kind: 'player',
+                x: u.position.x,
+                y: u.position.y,
+                color: MAP_STATUS[s].color,
+                ring: u.color,
+                status: s,
+                label: u.initials,
+                title: `${u.name} · ${UNIT_STATUS[u.status].label}`,
+                selected: mark === `u${u.id}`,
+                important: mine.value?.id === u.id,
+            });
+        }
     // Emergency-Dispatch-Fahrzeuge (Funkrufname + FMS-Status); deren Besatzung nicht noch einmal einzeln zeigen
     const inEmd = new Set<string>();
     for (const v of st.value.emd?.vehicles ?? []) {
         for (const c of v.crew) if (c.identifier) inEmd.add(c.identifier);
-        if (!v.position) continue;
+        if (!v.position || !mapLayers.emd) continue;
+        const s = fmsStatusKey(v.status);
         items.push({
             id: `e${v.callsign}`,
             kind: 'player',
             x: v.position.x,
             y: v.position.y,
-            color: emdColor(v.status),
+            color: MAP_STATUS[s].color,
+            status: s,
             label: `${v.callsign}${v.status ? ` · S${v.status}` : ''}`,
             title: `${v.callsign}${v.statusText ? ` · ${v.statusText}` : ''} · ${v.crew.map((c: any) => c.name).join(', ')}`,
+            selected: mark === `e${v.callsign}`,
+            important: s === 'alarm',
         });
     }
     // Kollegen im Dienst ohne Einheit (wie FiveNet-Leitstelle: alle Kräfte auf der Karte)
-    for (const p of st.value.onDuty ?? []) {
-        if (p.unit || !p.position || inEmd.has(p.identifier)) continue;
-        items.push({
-            id: `p${p.identifier}`,
-            kind: 'player',
-            x: p.position.x,
-            y: p.position.y,
-            heading: p.position.heading,
-            color: '#94a3b8',
-            label: p.name.split(' ')[0],
-            title: `${p.name} · ohne Einheit${p.position.inVehicle ? ' · im Fahrzeug' : ''}`,
-        });
-    }
+    if (mapLayers.others)
+        for (const p of st.value.onDuty ?? []) {
+            if (p.unit || !p.position || inEmd.has(p.identifier)) continue;
+            items.push({
+                id: `p${p.identifier}`,
+                kind: 'player',
+                x: p.position.x,
+                y: p.position.y,
+                heading: p.position.heading,
+                color: MAP_STATUS.off.color,
+                status: 'off',
+                label: p.name.split(' ')[0],
+                title: `${p.name} · ohne Einheit${p.position.inVehicle ? ' · im Fahrzeug' : ''}`,
+                selected: mark === `p${p.identifier}`,
+            });
+        }
     return items;
 });
-// FMS-Status: 1/2 frei (grün), 3/4/7/8 im Einsatz (gelb), 5/0 Sprechwunsch/Notruf (rot), 6 nicht einsatzbereit (grau)
+const mapLegend = computed<LegendEntry[]>(() => {
+    const used = new Set(mapItems.value.map((i) => i.status).filter(Boolean));
+    return [
+        ...MAP_STATUS_ORDER.filter((k) => used.has(k)).map((k) => ({ label: MAP_STATUS[k].label, color: MAP_STATUS[k].color })),
+        ...(mapCounts.value.dispatches
+            ? [
+                  { label: 'Einsatz offen', color: dispatchColor('new'), shape: 'diamond' as const },
+                  { label: 'Einsatz in Bearbeitung', color: dispatchColor('assigned'), shape: 'diamond' as const },
+                  { label: 'Verstärkung benötigt', color: dispatchColor('need_assistance'), shape: 'diamond' as const },
+              ]
+            : []),
+    ];
+});
+// FMS-Status: 1/2 frei (grün), 3/4/7/8 im Einsatz, 5/0 Sprechwunsch/Notruf (rot), 6 nicht einsatzbereit (grau)
 const emdTone = (s: string | null) => (s === '0' || s === '5' ? 'bad' : s === '1' || s === '2' ? 'ok' : s === '6' || s == null ? '' : 'warn');
-const emdColor = (s: string | null) => ({ bad: '#f43f5e', ok: '#22c55e', warn: '#f59e0b', '': '#64748b' })[emdTone(s)];
 const emdOpen = ref<string | null>(null);
 // Sprechwünsche (Status 5) und Notrufe (Status 0) zuerst
 const emdSorted = computed(() =>
     [...(st.value?.emd?.vehicles ?? [])].sort((a: any, b: any) => Number(!['0', '5'].includes(a.status)) - Number(!['0', '5'].includes(b.status)) || a.callsign.localeCompare(b.callsign, 'de')),
 );
 const emdAlerts = computed(() => (st.value?.emd?.vehicles ?? []).filter((v: any) => v.status === '0' || v.status === '5'));
-const focus = ref<{ x: number; y: number } | null>(null);
+const focus = ref<{ x: number; y: number; zoom?: number } | null>(null);
 function onMapSelect(id: string) {
-    if (id.startsWith('d')) openDispatch(Number(id.slice(1)));
+    if (id.startsWith('d')) {
+        markedUnit.value = null;
+        openDispatch(Number(id.slice(1)));
+        return;
+    }
+    // Einheit / Fahrzeug / Kollege: auf der Karte hervorheben, in der Liste markieren
+    markedUnit.value = markedUnit.value === id ? null : id;
     if (id.startsWith('e')) emdOpen.value = id.slice(1);
+    if (id.startsWith('u')) document.getElementById(`unit-${id.slice(1)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function onMapClear() {
+    markedUnit.value = null;
+}
+// Einheit aus der Liste auf der Karte zeigen
+function showOnMap(key: string, pos: { x: number; y: number } | null) {
+    markedUnit.value = key;
+    if (pos) {
+        showMap.value = true;
+        focus.value = { x: pos.x, y: pos.y, zoom: 0 };
+    }
 }
 const ctxMenu = ref<{ x: number; y: number; cx: number; cy: number } | null>(null);
 function onMapContext(p: { x: number; y: number; clientX: number; clientY: number }) {
@@ -349,8 +425,10 @@ async function saveEdit() {
                         <h3>Einsätze <span class="faint">{{ st.dispatches.length }}</span></h3>
                         <button class="btn sm ghost" @click="showMap = !showMap">{{ showMap ? 'Karte ausblenden' : 'Karte zeigen' }}</button>
                     </header>
+                    <input v-if="st.dispatches.length > 4" v-model="dispatchFilter" class="input sm" placeholder="Einsätze filtern: #Nr, Text, PLZ, Einheit" />
                     <p v-if="!st.dispatches.length" class="faint">Keine offenen Einsätze.</p>
-                    <button v-for="d in st.dispatches" :key="d.id" class="card" :class="{ sel: selected === d.id, mine: myActive.some((a: any) => a.dispatchId === d.id) }" @click="openDispatch(d.id)">
+                    <p v-else-if="!dispatchesShown.length" class="faint small">Kein Einsatz passt zum Filter.</p>
+                    <button v-for="d in dispatchesShown" :key="d.id" class="card" :class="{ sel: selected === d.id, mine: myActive.some((a: any) => a.dispatchId === d.id) }" @click="openDispatch(d.id)">
                         <div class="row">
                             <strong>#{{ d.id }}</strong>
                             <span class="chip tiny" :class="DISPATCH_STATUS[d.status].tone">{{ DISPATCH_STATUS[d.status].label }}</span>
@@ -378,10 +456,10 @@ async function saveEdit() {
                         <div v-for="v in emdAlerts" :key="`a${v.callsign}`" class="emd-alert" :class="v.status === '0' ? 'bad' : 'warn'">
                             <strong>{{ v.status === '0' ? 'NOTRUF' : 'Sprechwunsch' }}</strong> {{ v.callsign }}
                             <span class="faint small">{{ v.crew.map((c: any) => c.name).join(', ') }}<template v-if="v.radioChannel"> · Kanal {{ v.radioChannel }}</template></span>
-                            <button v-if="v.position" class="btn sm ghost" @click="focus = { x: v.position.x, y: v.position.y }">Zeigen</button>
+                            <button v-if="v.position" class="btn sm ghost" @click="showOnMap(`e${v.callsign}`, v.position)">Zeigen</button>
                         </div>
                         <p v-if="!st.emd.vehicles.length" class="faint small">Kein Fahrzeug besetzt.</p>
-                        <div v-for="v in emdSorted" :key="v.callsign" class="unit emd" :class="{ open: emdOpen === v.callsign }" @click="emdOpen = emdOpen === v.callsign ? null : v.callsign">
+                        <div v-for="v in emdSorted" :key="v.callsign" class="unit emd" :class="{ open: emdOpen === v.callsign, marked: markedUnit === `e${v.callsign}` }" @click="emdOpen = emdOpen === v.callsign ? null : v.callsign">
                             <span class="fms" :class="emdTone(v.status)" :title="v.statusText ?? ''">{{ v.status ?? '–' }}</span>
                             <div class="grow">
                                 <div class="row">
@@ -393,7 +471,7 @@ async function saveEdit() {
                                 </div>
                                 <div v-if="emdOpen === v.callsign" class="small">
                                     <div v-for="c in v.crew" :key="c.source">{{ c.name }}</div>
-                                    <button v-if="v.position" class="btn sm ghost" @click.stop="focus = { x: v.position.x, y: v.position.y }">Auf Karte zeigen</button>
+                                    <button v-if="v.position" class="btn sm ghost" @click.stop="showOnMap(`e${v.callsign}`, v.position)">Auf Karte zeigen</button>
                                 </div>
                                 <div v-else class="small">{{ v.crew.map((c: any) => c.name).join(', ') }}</div>
                             </div>
@@ -416,7 +494,7 @@ async function saveEdit() {
                         Noch keine Einheiten.
                         <a v-if="st.can.units" href="#" @click.prevent="tab = 'units'">Jetzt anlegen</a>
                     </p>
-                    <div v-for="u in st.units" :key="u.id" class="unit" :class="{ empty: !u.members.length }">
+                    <div v-for="u in st.units" :id="`unit-${u.id}`" :key="u.id" class="unit" :class="{ empty: !u.members.length, marked: markedUnit === `u${u.id}` || (detail && detail.units.some((x: any) => x.unitId === u.id)) }">
                         <span class="badge" :style="{ background: u.color }">{{ u.initials }}</span>
                         <div class="grow">
                             <div class="row">
@@ -440,6 +518,7 @@ async function saveEdit() {
                             </select>
                             <button class="btn sm ghost" @click="memberFor = memberFor === u.id ? null : u.id">Einteilen</button>
                         </div>
+                        <button v-if="u.position && showMap" class="btn sm ghost" title="Auf der Karte zeigen" @click="showOnMap(`u${u.id}`, u.position)">Karte</button>
                         <div v-if="memberFor === u.id" class="assign-list">
                             <p v-if="!st.onDuty.length" class="faint small">Niemand im Dienst.</p>
                             <button v-for="p in st.onDuty" :key="p.identifier" class="btn sm" :disabled="u.members.some((m: any) => m.identifier === p.identifier)" @click="act(() => post(q(`/api/dispatch/units/${u.id}/members`), { identifier: p.identifier, action: 'add' }))">
@@ -460,8 +539,25 @@ async function saveEdit() {
                 </section>
 
                 <section v-if="showMap" class="col mapcol">
-                    <GtaMap :items="mapItems" :focus="focus" @select="onMapSelect" @context="onMapContext" />
-                    <p class="faint small">Rechtsklick auf die Karte: Einsatz an dieser Stelle erstellen.</p>
+                    <div class="mapbar" role="group" aria-label="Ebenen der Karte">
+                        <button type="button" class="lchip" :class="{ on: mapLayers.dispatches }" :aria-pressed="mapLayers.dispatches" @click="mapLayers.dispatches = !mapLayers.dispatches">
+                            Einsätze <span>{{ mapCounts.dispatches }}</span>
+                        </button>
+                        <button type="button" class="lchip" :class="{ on: mapLayers.units }" :aria-pressed="mapLayers.units" @click="mapLayers.units = !mapLayers.units">
+                            Einheiten <span>{{ mapCounts.units }}</span>
+                        </button>
+                        <button v-if="st.emd" type="button" class="lchip" :class="{ on: mapLayers.emd }" :aria-pressed="mapLayers.emd" @click="mapLayers.emd = !mapLayers.emd">
+                            Fahrzeuge <span>{{ mapCounts.emd }}</span>
+                        </button>
+                        <button type="button" class="lchip" :class="{ on: mapLayers.others }" :aria-pressed="mapLayers.others" @click="mapLayers.others = !mapLayers.others">
+                            Ohne Einheit <span>{{ mapCounts.others }}</span>
+                        </button>
+                        <button type="button" class="lchip" :class="{ on: mapLayers.cluster }" :aria-pressed="mapLayers.cluster" title="Nahe beieinander liegende Objekte zusammenfassen" @click="mapLayers.cluster = !mapLayers.cluster">
+                            Gruppieren
+                        </button>
+                    </div>
+                    <GtaMap :items="mapItems" :focus="focus" :cluster="mapLayers.cluster" :legend="mapLegend" @select="onMapSelect" @clear="onMapClear" @context="onMapContext" />
+                    <p class="faint small">Einsatz anklicken: zugewiesene Einheiten werden verbunden, der Rest tritt zurück. Rechtsklick: Einsatz an dieser Stelle erstellen.</p>
                 </section>
             </div>
 
@@ -493,7 +589,7 @@ async function saveEdit() {
                         <dd v-if="detail.duplicateOf"><a href="#" @click.prevent="openDispatch(detail.duplicateOf)">#{{ detail.duplicateOf }}</a></dd>
                     </dl>
                     <div class="row wrap">
-                        <button v-if="detail.x != null" class="btn sm" @click="showMap = true; focus = { x: detail.x, y: detail.y }">Auf Karte</button>
+                        <button v-if="detail.x != null" class="btn sm" @click="showMap = true; focus = { x: detail.x, y: detail.y, zoom: -1 }">Auf Karte</button>
                         <button v-if="detail.x != null && st.inGame" class="btn sm" @click="act(() => post(q(`/api/dispatch/dispatches/${detail.id}/waypoint`)), 'Wegpunkt im Spiel gesetzt.')">Wegpunkt setzen</button>
                         <button v-if="mine && st.can.selfAssign && !detail.units.some((u: any) => u.unitId === mine.id) && !['completed', 'cancelled'].includes(detail.status)" class="btn sm primary" @click="act(() => post(q(`/api/dispatch/dispatches/${detail.id}/take`)), 'Einsatz übernommen.')">
                             Übernehmen
@@ -915,6 +1011,41 @@ h4 {
 }
 .unit.empty {
     opacity: 0.6;
+}
+.unit.marked {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+}
+/* Ebenen der Karte als umrandete Chips mit Anzahl */
+.mapbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.lchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-xs);
+    background: none;
+    color: var(--text-3);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.lchip span {
+    font-variant-numeric: tabular-nums;
+}
+.lchip.on {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+.lchip.on span {
+    color: var(--text-2);
 }
 .unit-actions {
     display: flex;

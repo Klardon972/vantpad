@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import GtaMap, { type MapItem } from '../components/GtaMap.vue';
+import GtaMap, { type LegendEntry, type MapItem } from '../components/GtaMap.vue';
 import { api, get, post, put } from '../lib/api';
 import { DISPATCH_STATUS, UNIT_STATUS } from '../lib/dispatch';
 import { ago } from '../lib/format';
+import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey, type MapStatusKey } from '../lib/mapStatus';
 import PhoneLink from '../components/PhoneLink.vue';
 
 // Arten von Orten, die man auf der Karte eintragen kann
@@ -17,6 +18,7 @@ const CATEGORIES: Record<string, { label: string; color: string; sym: string }> 
 };
 
 const router = useRouter();
+const sel = ref<string | null>(null);
 const data = ref<any>(null);
 const error = ref('');
 const notice = ref('');
@@ -36,27 +38,58 @@ onMounted(() => {
 });
 onUnmounted(() => clearInterval(timer));
 
-const layers = reactive({ players: true, dispatches: true, markers: true, units: true, hidden: new Set<number>() });
+const layers = reactive({ players: true, dispatches: true, markers: true, zones: true, units: true, cluster: true, hidden: new Set<number>(), hiddenStatus: new Set<MapStatusKey>() });
 const search = ref('');
 const factionById = computed(() => new Map<number, any>((data.value?.factions ?? []).map((f: any) => [f.id, f])));
+
+// Status eines Kollegen: FMS aus Emergency Dispatch, sonst Status seiner Einheit
+const playerStatus = (p: any): MapStatusKey => (p.emd ? fmsStatusKey(p.emd.status) : p.unit ? unitStatusKey(p.unit.status) : 'off');
+function toggleIn<T>(set: Set<T>, v: T) {
+    if (set.has(v)) set.delete(v);
+    else set.add(v);
+}
+// Anzahlen je Ebene für den Filter
+const counts = computed(() => {
+    const d = data.value;
+    const status: Record<string, number> = {};
+    const faction: Record<number, number> = {};
+    for (const p of d?.players ?? []) {
+        const k = playerStatus(p);
+        status[k] = (status[k] ?? 0) + 1;
+        faction[p.factionId] = (faction[p.factionId] ?? 0) + 1;
+    }
+    const markers = d?.markers ?? [];
+    return { status, faction, points: markers.filter((m: any) => m.type !== 'circle').length, zones: markers.filter((m: any) => m.type === 'circle').length };
+});
+const multiFaction = computed(() => (data.value?.factions?.length ?? 0) > 1);
 
 const items = computed<MapItem[]>(() => {
     const d = data.value;
     if (!d) return [];
     const out: MapItem[] = [];
-    if (layers.markers)
-        for (const m of d.markers)
-            out.push({
-                id: `m${m.id}`,
-                kind: 'marker',
-                x: m.x,
-                y: m.y,
-                color: m.color,
-                label: m.category && CATEGORIES[m.category] ? `${CATEGORIES[m.category].sym} ${m.name}` : m.name,
-                radius: m.type === 'circle' ? m.radius : null,
-                title: m.description ?? m.name,
-                selected: sel.value === `m${m.id}`,
-            });
+    const s = sel.value;
+    for (const m of d.markers) {
+        const zone = m.type === 'circle';
+        if (zone ? !layers.zones : !layers.markers) continue;
+        out.push({
+            id: `m${m.id}`,
+            kind: 'marker',
+            x: m.x,
+            y: m.y,
+            color: m.color,
+            label: m.category && CATEGORIES[m.category] ? `${CATEGORIES[m.category].sym} ${m.name}` : m.name,
+            radius: zone ? m.radius : null,
+            title: m.description ?? m.name,
+            selected: s === `m${m.id}`,
+        });
+    }
+    // Einheit → Kollegen auf der Karte (für die Verbindungslinien Einsatz ↔ Einheit)
+    const playersOfUnit = new Map<number, string[]>();
+    for (const p of d.players) {
+        if (!p.unit) continue;
+        if (!playersOfUnit.has(p.unit.id)) playersOfUnit.set(p.unit.id, []);
+        playersOfUnit.get(p.unit.id)!.push(`p${p.identifier}`);
+    }
     if (layers.dispatches)
         for (const x of d.dispatches)
             out.push({
@@ -64,29 +97,50 @@ const items = computed<MapItem[]>(() => {
                 kind: 'dispatch',
                 x: x.x,
                 y: x.y,
-                color: x.status === 'need_assistance' ? '#f43f5e' : ['new', 'unassigned'].includes(x.status) ? '#f59e0b' : '#3b82f6',
+                color: dispatchColor(x.status),
                 label: `#${x.id}`,
                 title: `${x.message} · ${DISPATCH_STATUS[x.status].label}`,
                 pulse: x.status === 'need_assistance',
-                selected: sel.value === `d${x.id}`,
+                important: x.status === 'need_assistance',
+                selected: s === `d${x.id}`,
+                links: (x.units ?? []).flatMap((u: any) => (playersOfUnit.get(u.unitId) ?? []).map((to) => ({ to, pending: u.state === 'pending' }))),
             });
     if (layers.players)
         for (const p of d.players) {
             if (layers.hidden.has(p.factionId)) continue;
+            const st = playerStatus(p);
+            if (layers.hiddenStatus.has(st)) continue;
             out.push({
                 id: `p${p.identifier}`,
                 kind: 'player',
                 x: p.x,
                 y: p.y,
                 heading: p.heading,
-                color: p.unit?.color ?? factionById.value.get(p.factionId)?.color ?? '#3b82f6',
+                color: MAP_STATUS[st].color,
+                // Bei mehreren Fraktionen: Umrandung in Fraktionsfarbe
+                ring: multiFaction.value ? (factionById.value.get(p.factionId)?.color ?? undefined) : undefined,
+                status: st,
                 label: p.emd ? `${p.emd.callsign}${p.emd.status ? ` · S${p.emd.status}` : ''}` : `${p.serviceNo ? `${p.serviceNo} ` : ''}${p.unit ? `${p.unit.initials} ${p.name.split(' ')[0]}` : p.name}`,
                 title: `${p.name}${p.emd ? ` · ${p.emd.callsign}${p.emd.statusText ? ` (Status ${p.emd.status}: ${p.emd.statusText})` : ''}` : ''}${p.unit ? ` · ${p.unit.name}` : ''}${p.inVehicle ? ' · im Fahrzeug' : ''}${p.postal ? ` · PLZ ${p.postal}` : ''}`,
-                selected: sel.value === `p${p.identifier}` || p.me,
+                // Auswahl direkt oder über die Einheit / das Fahrzeug in der Liste
+                selected: s === `p${p.identifier}` || (!!p.unit && s === `u${p.unit.id}`) || (!!p.emd && s === `e${p.emd.callsign}`),
+                important: p.me || st === 'alarm',
             });
         }
     return out;
 });
+
+const legend = computed<LegendEntry[]>(() => [
+    ...MAP_STATUS_ORDER.filter((k) => counts.value.status[k]).map((k) => ({ label: MAP_STATUS[k].label, color: MAP_STATUS[k].color })),
+    ...(data.value?.dispatches?.length
+        ? [
+              { label: 'Einsatz offen', color: dispatchColor('new'), shape: 'diamond' as const },
+              { label: 'Einsatz in Bearbeitung', color: dispatchColor('assigned'), shape: 'diamond' as const },
+              { label: 'Verstärkung benötigt', color: dispatchColor('need_assistance'), shape: 'diamond' as const },
+          ]
+        : []),
+    ...(counts.value.zones ? [{ label: 'Bereich / Sperrzone', color: '#94a3b8', shape: 'zone' as const }] : []),
+]);
 
 // Hinweis, wenn keine Kollegen auf der Karte sind
 const emptyHint = computed(() => {
@@ -109,11 +163,22 @@ const unitsByStatus = computed(() => {
 // Emergency Dispatch: besetzte Fahrzeuge (Status 3/4/7/8 = im Einsatz, 1/2 = frei, 5/0 = Sprechwunsch/Notruf)
 const emdTone = (s: string | null) => (s === '0' || s === '5' ? 'bad' : s === '1' || s === '2' ? 'ok' : s === '6' ? '' : 'warn');
 const unitCount = computed(() => (data.value?.units?.length ?? 0) + (data.value?.emdUnits?.length ?? 0));
+// Suche in der Einheitenliste; die Auswahl in der Liste hebt die Einheit auf der Karte hervor
+const unitFilter = ref('');
+const has = (v: unknown, q: string) => String(v ?? '').toLowerCase().includes(q);
+const unitsShown = computed(() => {
+    const q = unitFilter.value.trim().toLowerCase();
+    return q ? unitsByStatus.value.filter((u: any) => has(u.name, q) || has(u.initials, q) || u.members.some((m: string) => has(m, q)) || u.dispatchIds.some((id: number) => has(`#${id}`, q))) : unitsByStatus.value;
+});
+const emdShown = computed(() => {
+    const q = unitFilter.value.trim().toLowerCase();
+    const list = data.value?.emdUnits ?? [];
+    return q ? list.filter((u: any) => has(u.callsign, q) || has(u.vehicleType, q) || u.crew.some((c: any) => has(c.name, q))) : list;
+});
 function gotoUnit(u: any) {
     if (u.position) goto({ x: u.position.x, y: u.position.y });
 }
 
-const sel = ref<string | null>(null);
 // Schmale Darstellung (Tablet hochkant): Ebenen und Einheiten zugeklappt, per Knopf öffnen
 const narrow = ref(window.innerWidth < 760);
 const onResize = () => (narrow.value = window.innerWidth < 760);
@@ -250,7 +315,16 @@ function newDispatch(at: { x: number; y: number }) {
 
 <template>
     <div class="lm">
-        <GtaMap ref="mapRef" :items="items" :focus="focus" class="map" @select="(id) => (sel = id)" @context="(p) => (ctx = { x: p.x, y: p.y, cx: p.clientX, cy: p.clientY })" />
+        <GtaMap
+            ref="mapRef"
+            :items="items"
+            :focus="focus"
+            :cluster="layers.cluster"
+            :legend="narrow && !showLayers && !showUnits && !selected?.v ? legend : null"
+            class="map"
+            @select="(id) => (sel = id)"
+            @clear="sel = null"
+            @context="(p) => (ctx = { x: p.x, y: p.y, cx: p.clientX, cy: p.clientY })" />
 
         <div ref="topEl" class="overlay top">
             <div class="panel searchbox">
@@ -274,21 +348,45 @@ function newDispatch(at: { x: number; y: number }) {
 
         <div v-if="data && (!narrow || showLayers)" class="overlay left panel" :style="narrow ? { top: `${panelTop}px` } : undefined">
             <strong>Ebenen</strong>
-            <label class="check-row"><input v-model="layers.players" type="checkbox" class="check" /> Kollegen ({{ data.players.length }})</label>
-            <label v-for="f in data.factions" v-show="data.factions.length > 1 && layers.players" :key="f.id" class="check-row sub">
-                <input type="checkbox" class="check" :checked="!layers.hidden.has(f.id)" @change="layers.hidden.has(f.id) ? layers.hidden.delete(f.id) : layers.hidden.add(f.id)" />
-                <span class="sw" :style="{ background: f.color }" /> {{ f.label }}
-            </label>
-            <label class="check-row"><input v-model="layers.dispatches" type="checkbox" class="check" /> Einsätze ({{ data.dispatches.length }})</label>
-            <label class="check-row"><input v-model="layers.markers" type="checkbox" class="check" /> Marker ({{ data.markers.length }})</label>
-            <label v-if="data.units" class="check-row"><input v-model="layers.units" type="checkbox" class="check" /> Einheiten ({{ unitCount }})</label>
+            <div class="lgroup">
+                <label class="check-row"><input v-model="layers.players" type="checkbox" class="check" /> Kollegen <span class="cnt">{{ data.players.length }}</span></label>
+                <template v-if="layers.players && data.players.length">
+                    <template v-if="multiFaction">
+                        <span class="lsub">Fraktion</span>
+                        <label v-for="f in data.factions" :key="f.id" class="check-row sub">
+                            <input type="checkbox" class="check" :checked="!layers.hidden.has(f.id)" @change="toggleIn(layers.hidden, f.id)" />
+                            <span class="sw ring" :style="{ borderColor: f.color }" /> {{ f.label }} <span class="cnt">{{ counts.faction[f.id] ?? 0 }}</span>
+                        </label>
+                    </template>
+                    <span class="lsub">Status</span>
+                    <label v-for="k in MAP_STATUS_ORDER.filter((k) => counts.status[k])" :key="k" class="check-row sub">
+                        <input type="checkbox" class="check" :checked="!layers.hiddenStatus.has(k)" @change="toggleIn(layers.hiddenStatus, k)" />
+                        <span class="sw round" :style="{ background: MAP_STATUS[k].color }" /> {{ MAP_STATUS[k].label }} <span class="cnt">{{ counts.status[k] }}</span>
+                    </label>
+                </template>
+            </div>
+            <div class="lgroup">
+                <label class="check-row"><input v-model="layers.dispatches" type="checkbox" class="check" /> Einsätze <span class="cnt">{{ data.dispatches.length }}</span></label>
+                <div v-if="layers.dispatches && data.dispatches.length" class="keys sub">
+                    <span><i class="sw dia" :style="{ background: dispatchColor('new') }" />offen</span>
+                    <span><i class="sw dia" :style="{ background: dispatchColor('assigned') }" />in Bearbeitung</span>
+                    <span><i class="sw dia" :style="{ background: dispatchColor('need_assistance') }" />Verstärkung</span>
+                </div>
+                <label class="check-row"><input v-model="layers.markers" type="checkbox" class="check" /> Orte und Marker <span class="cnt">{{ counts.points }}</span></label>
+                <label class="check-row"><input v-model="layers.zones" type="checkbox" class="check" /> Bereiche / Sperrzonen <span class="cnt">{{ counts.zones }}</span></label>
+                <label v-if="data.units" class="check-row"><input v-model="layers.units" type="checkbox" class="check" /> Einheitenliste <span class="cnt">{{ unitCount }}</span></label>
+            </div>
+            <div class="lgroup">
+                <label class="check-row" title="Nahe beieinander liegende Kollegen, Einsätze und Marker zusammenfassen; beim Hineinzoomen lösen sie sich auf"><input v-model="layers.cluster" type="checkbox" class="check" /> Nahe Objekte gruppieren</label>
+            </div>
             <p class="faint small">Rechtsklick (im Tablet: lange drücken) auf die Karte, um einen Ort einzutragen, einen Einsatz zu erstellen oder einen Wegpunkt zu setzen.</p>
             <button v-if="data.can.markers" class="btn sm" @click="newMarkerHere">Ort eintragen</button>
         </div>
 
-        <div v-if="layers.units && unitCount && !selected?.v && (!narrow || showUnits)" class="overlay right panel units" :style="narrow ? { top: `${panelTop}px`, maxHeight: `calc(100% - ${panelTop + 12}px)` } : undefined">
-            <strong v-if="data.units.length">Einheiten im Dienst</strong>
-            <button v-for="u in unitsByStatus" :key="u.id" class="unit" @click="openUnit(u)">
+        <div v-if="layers.units && unitCount && !selected?.v && (!narrow || showUnits)" class="overlay right panel units" :style="narrow ? { top: `${panelTop}px`, maxHeight: `calc(100% - ${panelTop + 80}px)` } : undefined">
+            <input v-if="unitCount > 5" v-model="unitFilter" class="input sm ufilter" placeholder="Einheit, Name oder #Einsatz filtern" />
+            <strong v-if="unitsShown.length">Einheiten im Dienst</strong>
+            <button v-for="u in unitsShown" :key="u.id" class="unit" @click="openUnit(u)">
                 <span class="ini" :style="{ background: u.color }">{{ u.initials }}</span>
                 <span class="u-main">
                     <span class="u-name">{{ u.name }}</span>
@@ -297,9 +395,10 @@ function newDispatch(at: { x: number; y: number }) {
                 <span class="chip tiny" :class="UNIT_STATUS[u.status]?.tone">{{ UNIT_STATUS[u.status]?.label }}</span>
                 <span v-if="u.dispatchIds.length" class="faint small">#{{ u.dispatchIds.join(', #') }}</span>
             </button>
-            <template v-if="data.emdUnits?.length">
+            <p v-if="unitFilter && !unitsShown.length && !emdShown.length" class="faint small">Keine Einheit gefunden.</p>
+            <template v-if="emdShown.length">
                 <strong class="emd-h">Emergency Dispatch</strong>
-                <button v-for="u in data.emdUnits" :key="u.callsign" class="unit" @click="openEmd(u)">
+                <button v-for="u in emdShown" :key="u.callsign" class="unit" @click="openEmd(u)">
                     <span class="ini emd" :title="u.statusText ?? ''">{{ u.status ?? '–' }}</span>
                     <span class="u-main">
                         <span class="u-name">{{ u.callsign }}</span>
@@ -522,7 +621,7 @@ function newDispatch(at: { x: number; y: number }) {
     color: var(--text);
 }
 .units {
-    max-height: calc(100% - 24px);
+    max-height: calc(100% - 100px);
     overflow: auto;
     gap: 4px;
 }
@@ -574,15 +673,20 @@ function newDispatch(at: { x: number; y: number }) {
     inset: 0;
     border-radius: 0;
 }
+.map :deep(.gtamap) {
+    border-radius: 0;
+}
 .overlay {
     position: absolute;
     z-index: 1000;
 }
 .top {
     top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(520px, 70%);
+    /* zwischen Ebenen-Fenster (links) und Einheiten-Fenster (rechts) */
+    left: 244px;
+    right: 304px;
+    max-width: 520px;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -606,6 +710,8 @@ function newDispatch(at: { x: number; y: number }) {
 .left {
     top: 12px;
     left: 12px;
+    max-height: calc(100% - 24px);
+    overflow: auto;
     padding: 12px;
     display: flex;
     flex-direction: column;
@@ -615,6 +721,8 @@ function newDispatch(at: { x: number; y: number }) {
 .right {
     top: 12px;
     right: 12px;
+    max-height: calc(100% - 100px);
+    overflow: auto;
     padding: 14px;
     width: 280px;
     display: flex;
@@ -633,11 +741,60 @@ function newDispatch(at: { x: number; y: number }) {
 }
 .sub {
     padding-left: 22px;
+    font-size: 13px;
 }
 .sw {
+    flex: none;
     width: 10px;
     height: 10px;
     border-radius: 3px;
+}
+.sw.round {
+    border-radius: 50%;
+}
+.sw.ring {
+    border-radius: 50%;
+    border: 2px solid;
+}
+.keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    font-size: 11px;
+    color: var(--text-2);
+}
+.keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.sw.dia {
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    transform: rotate(45deg);
+}
+.lgroup {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+}
+.lsub {
+    padding-left: 22px;
+    font-size: 11px;
+    color: var(--text-3);
+}
+.cnt {
+    margin-left: auto;
+    color: var(--text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.ufilter {
+    width: 100%;
+    margin-bottom: 4px;
 }
 .row {
     display: flex;
@@ -692,8 +849,7 @@ function newDispatch(at: { x: number; y: number }) {
     .top {
         left: 8px;
         right: 8px;
-        transform: none;
-        width: auto;
+        max-width: none;
     }
     .narrow-btns {
         display: flex;
@@ -705,7 +861,7 @@ function newDispatch(at: { x: number; y: number }) {
         left: 8px;
         right: 8px;
         width: auto;
-        max-height: calc(100% - 112px);
+        max-height: calc(100% - 112px - 70px);
         overflow: auto;
     }
 }
