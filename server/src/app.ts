@@ -26,6 +26,7 @@ import { fivemRoutes } from './routes/fivem.js';
 import { registryRoutes } from './routes/registry.js';
 import { setupRoutes } from './routes/setup.js';
 import { timeclockRoutes } from './routes/timeclock.js';
+import { uploadRoutes } from './routes/uploads.js';
 
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDist?: string } = {}) {
     const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 2 * 1024 * 1024, trustProxy: true });
@@ -69,6 +70,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
     orderRoutes(app, ctx);
     notificationRoutes(app, ctx);
     aiRoutes(app, ctx);
+    uploadRoutes(app, ctx);
     fivemRoutes(app, ctx, () => {});
 
     const dist = opts.webDist ?? process.env.VANTPAD_WEB ?? resolve(import.meta.dirname, '../../web/dist');

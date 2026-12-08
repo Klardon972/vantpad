@@ -2,6 +2,7 @@
 // Markdown-Editor mit Werkzeugleiste und Live-Vorschau. Optional: Einfüge-Liste für Vorlagen-Variablen.
 import { computed, ref } from 'vue';
 import { renderMarkdown } from '../lib/markdown';
+import { imageFrom, uploadImage } from '../lib/uploads';
 
 const props = defineProps<{ modelValue: string; rows?: number; vars?: { group: string; vars: { key: string; label: string; example: string }[] }[]; previewHtml?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [string] }>();
@@ -49,6 +50,35 @@ function insert(text: string) {
         el?.setSelectionRange(s + text.length, s + text.length);
     });
 }
+const fileInput = ref<HTMLInputElement | null>(null);
+const uploading = ref(false);
+const uploadError = ref('');
+async function addImage(f: File) {
+    uploadError.value = '';
+    uploading.value = true;
+    try {
+        const src = await uploadImage(f);
+        insert(`\n![${(f.name || 'Bild').replace(/\.[a-z0-9]+$/i, '').slice(0, 80)}](${src})\n`);
+    } catch (e: any) {
+        uploadError.value = e.message ?? 'Bild konnte nicht hochgeladen werden.';
+    } finally {
+        uploading.value = false;
+    }
+}
+function pickImage(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) addImage(f);
+}
+function onPaste(e: ClipboardEvent) {
+    const f = imageFrom(e.clipboardData?.items);
+    if (f) (e.preventDefault(), addImage(f));
+}
+function onDrop(e: DragEvent) {
+    const f = imageFrom(e.dataTransfer?.files);
+    if (f) (e.preventDefault(), addImage(f));
+}
 function insertVar(key: string, example: string) {
     insert(key.startsWith('#') ? example : `{{${key}}}`);
 }
@@ -73,6 +103,8 @@ function onKey(e: KeyboardEvent) {
             <button type="button" title="Zitat" @click="linePrefix('> ')">„ Zitat</button>
             <button type="button" title="Tabelle" @click="insert(TABLE)">Tabelle</button>
             <button type="button" title="Trennlinie" @click="insert('\n---\n')">Linie</button>
+            <button type="button" title="Bild einfügen (auch per Strg+V oder Hineinziehen)" :disabled="uploading" @click="fileInput?.click()">{{ uploading ? 'Lädt …' : 'Bild' }}</button>
+            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden @change="pickImage" />
             <button v-if="vars" type="button" class="varbtn" :class="{ on: showVars }" @click="showVars = !showVars">{ } Variablen</button>
             <span class="grow" />
             <div class="seg">
@@ -87,6 +119,7 @@ function onKey(e: KeyboardEvent) {
                 <button v-for="v in g.vars" :key="v.key" type="button" class="var" :title="`Beispiel: ${v.example}`" @click="insertVar(v.key, v.example)">{{ v.label }}</button>
             </div>
         </div>
+        <div v-if="uploadError" class="uperr" role="alert">{{ uploadError }}</div>
         <div class="panes">
             <textarea
                 v-show="mode !== 'preview'"
@@ -98,6 +131,8 @@ function onKey(e: KeyboardEvent) {
                 lang="de"
                 @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
                 @keydown="onKey"
+                @paste="onPaste"
+                @drop="onDrop"
             />
             <div v-show="mode !== 'write'" class="prev md" v-html="html" />
         </div>
@@ -105,6 +140,11 @@ function onKey(e: KeyboardEvent) {
 </template>
 
 <style scoped>
+.uperr {
+    padding: 6px 10px;
+    background: var(--danger-soft, rgba(192, 57, 43, 0.15));
+    font-size: 13px;
+}
 .mde {
     border: 1px solid var(--line-strong);
     border-radius: var(--r);

@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import { NUI } from './api';
 
 // html: false → eingegebenes HTML wird als Text angezeigt (kein Einschleusen von Skripten)
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: true });
@@ -9,6 +10,22 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
     tokens[idx].attrSet('target', '_blank');
     tokens[idx].attrSet('rel', 'noopener noreferrer');
     return defaultLink(tokens, idx, options, env, self);
+};
+
+// Bilder: eigene Uploads und https-Bilder. Im Notbetrieb werden eigene Uploads nachgeladen (siehe lib/uploads.ts).
+const defaultImage = md.renderer.rules.image!;
+md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const t = tokens[idx];
+    const src = t.attrGet('src') ?? '';
+    const own = /^\/api\/uploads\/[a-f0-9]{32}$/.test(src);
+    if (!own && !/^https:\/\//i.test(src)) return md.utils.escapeHtml(t.content || 'Bild');
+    t.attrSet('loading', 'lazy');
+    t.attrSet('referrerpolicy', 'no-referrer');
+    if (own && NUI) {
+        t.attrSet('data-upload', src);
+        t.attrSet('src', 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+    }
+    return defaultImage(tokens, idx, options, env, self);
 };
 
 /** Markdown → sicheres HTML. Aufgabenlisten „- [ ]“ / „- [x]“ werden zu Kästchen. */

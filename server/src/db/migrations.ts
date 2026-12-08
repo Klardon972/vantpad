@@ -1241,6 +1241,22 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 20,
+        name: 'bilder',
+        up: [
+            // Bilder in Dokumenten, Vorlagen und Wiki. Schlüssel = Hash des Inhalts (gleiches Bild nur einmal gespeichert)
+            `CREATE TABLE IF NOT EXISTS vp_uploads (
+                upload_key CHAR(32) NOT NULL PRIMARY KEY,
+                mime VARCHAR(40) NOT NULL,
+                size INT UNSIGNED NOT NULL,
+                data MEDIUMBLOB NOT NULL,
+                account_id INT UNSIGNED NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_account (account_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

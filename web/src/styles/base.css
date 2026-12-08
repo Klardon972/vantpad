@@ -525,3 +525,12 @@ textarea.input {
         white-space: nowrap;
     }
 }
+
+/* Bilder in gerendertem Markdown (Kommentare, Vermerke, Vorschau) */
+.md img,
+.prev img {
+    max-width: 100%;
+    max-height: 60vh;
+    height: auto;
+    border-radius: 4px;
+}

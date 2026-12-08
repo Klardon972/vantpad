@@ -587,3 +587,18 @@
         transition: none;
     }
 }
+
+/* Bilder im Dokument: passen sich der Blattbreite an */
+.paper-body img {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    height: auto;
+    margin: 0.6em 0;
+    border-radius: 3px;
+    object-fit: contain;
+}
+.paper-body img.ProseMirror-selectednode {
+    outline: 2px solid var(--accent, #8b5cf6);
+    outline-offset: 2px;
+}
