@@ -318,6 +318,17 @@ textarea.input {
     background: var(--bad);
 }
 
+/* Logo: silberne Fassung auf dunklem Grund, dunkle Fassung im hellen Design */
+.brand-on-light {
+    display: none !important;
+}
+[data-theme='light'] .brand-on-dark {
+    display: none !important;
+}
+[data-theme='light'] .brand-on-light {
+    display: block !important;
+}
+
 /* Kennzeichen in Schildoptik (San Andreas), weil Beamte Schilder visuell abgleichen */
 .plate {
     display: inline-flex;

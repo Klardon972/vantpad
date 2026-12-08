@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import Brand from '../components/Brand.vue';
 import { auth, post } from '../lib/api';
 import { loadMe, session } from '../lib/session';
 const base = import.meta.env.BASE_URL;
@@ -82,10 +81,9 @@ const title = computed(() => ({ login: 'Anmelden', register: 'Registrieren', res
 <template>
     <div class="login">
         <section class="art">
-            <img :src="`${base}brand/emblem.png`" alt="VantageRP" class="emblem" />
             <div class="art-text">
-                <Brand size="lg" :emblem="false" />
-                <p>Akten, Personal und Leitstelle der Fraktionen von Vantage City.</p>
+                <img :src="`${base}brand/logo.png`" alt="VantageRP" class="logo" />
+                <p>VantPad · Akten, Personal und Leitstelle der Fraktionen von Vantage City.</p>
             </div>
         </section>
 
@@ -147,29 +145,27 @@ const title = computed(() => ({ login: 'Anmelden', register: 'Registrieren', res
 .art {
     position: relative;
     overflow: hidden;
-    display: flex;
-    align-items: flex-end;
+    display: grid;
+    place-items: center;
     padding: var(--s7);
     background: #0a0810;
     border-right: 1px solid var(--line);
 }
-.emblem {
-    position: absolute;
-    width: min(70%, 560px);
-    left: 50%;
-    top: 44%;
-    transform: translate(-50%, -50%);
-    opacity: 0.85;
-    pointer-events: none;
+.logo {
+    display: block;
+    width: min(100%, 520px);
+    height: auto;
 }
 .art-text {
     position: relative;
     display: grid;
-    gap: 10px;
+    justify-items: center;
+    gap: 18px;
+    text-align: center;
 }
 .art-text p {
     margin: 0;
-    max-width: 40ch;
+    max-width: 44ch;
     color: #b7b0c8;
     font-size: 15px;
 }

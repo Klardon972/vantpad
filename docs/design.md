@@ -56,3 +56,4 @@ Nur auf Handlung: Palette öffnen, Zeile aufklappen, Speichern bestätigt. Einzi
 - Chips mit Umriss statt grauer Pillen; Auswahlfläche (`--surface-3`) leicht violett getönt statt grau.
 - Übersicht als Dienststellen-Seite: Kennzahlenleiste, Tagesmeldung, offene Einsätze und Dienstliste als Tabellen, rechts Bestätigungen und Personalbewegungen.
 - Hochkant-Tablet im Spiel: Seitenverhältnis 3:4 (bei 1920×1080 etwa 700×935).
+- Logo (06.12.): Originalgrafik von Konstantin (`web/public/brand/logo.png`, silbernes VANTAGE + violettes Glitzer-RP), `logo-dark.png` mit dunklem VANTAGE fürs helle Design. Das alte Signet ist entfernt. Favicon = RP aus dem Logo.
