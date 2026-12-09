@@ -6,6 +6,7 @@ import { authenticate } from '../core/auth.js';
 import { CLOSED, DISPATCH_STATUS, MODES, OPEN, UNIT_STATUS, type Actor, type UnitView } from '../core/dispatch.js';
 import { postalByCode, postals } from '../core/postals.js';
 import { FMS, emdChannels, emdControl, emdVehicles, getEmdState } from '../core/integrations.js';
+import { ICON_IDS, ensureStyles, guessIcon, reloadStyles, styleFor } from '../core/emdStyles.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
 
@@ -120,7 +121,7 @@ export function dispatchRoutes(app: FastifyInstance, ctx: AppContext) {
         const fid = await factionOf(access, req.query);
         const dispatcher = await isDispatcher(fid, actor);
         if (dispatcher && actor.key) await dc.touchDispatcher(fid, actor.key);
-        const [settings, mode, dispatchers, units, factions] = await Promise.all([dc.settings(fid), dc.mode(fid), dc.dispatchers(fid), dc.units(fid), dc.factions()]);
+        const [settings, mode, dispatchers, units, factions] = await Promise.all([dc.settings(fid), dc.mode(fid), dc.dispatchers(fid), dc.units(fid), dc.factions(), ensureStyles(ctx)]);
         const operate = can(access, 'dispatch.operate');
         const dispatches = await loadDispatches(
             ctx,
@@ -603,6 +604,89 @@ export function dispatchRoutes(app: FastifyInstance, ctx: AppContext) {
         const u = await requireUnit(Number((req.params as any).id), fid, access);
         const [rows] = await pool.query<Row[]>('SELECT * FROM vp_dispatch_activity WHERE unit_id = ? ORDER BY id DESC LIMIT 100', [u.id]);
         return rows.map(feedEntry);
+    });
+
+    // ---------------------------------------------------------------- Emergency-Dispatch-Fahrzeuge (Darstellung)
+    // Alle Fahrzeuge, die Emergency Dispatch je als besetzt gemeldet hat, und alle Fahrzeugtypen dieser Fraktion.
+    // Symbol/Farbe je Typ gelten für alle Fahrzeuge des Typs, je Fahrzeug lässt sich das überschreiben.
+
+    const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable();
+    const icon = z.enum(ICON_IDS).nullable();
+
+    app.get('/api/dispatch/emd-units', async (req) => {
+        const { access, pool } = await auth(req);
+        requirePerm(access, 'dispatch.units');
+        const fid = await factionOf(access, req.query);
+        const job = (await dc.factions()).find((f) => f.id === fid)!.job;
+        await ensureStyles(ctx);
+        const [types] = await pool.query<Row[]>('SELECT vehicle_type, icon, color FROM vp_emd_types WHERE job = ? ORDER BY vehicle_type', [job]);
+        const [units] = await pool.query<Row[]>('SELECT callsign, vehicle_type, department, icon, color, label, hidden, last_seen FROM vp_emd_units WHERE job = ? ORDER BY callsign', [job]);
+        const live = new Set((getEmdState(ctx)?.units ?? []).map((u) => u.callsign));
+        return {
+            job,
+            connected: !!getEmdState(ctx),
+            types: types.map((t) => ({
+                vehicleType: String(t.vehicle_type),
+                icon: t.icon ?? null,
+                color: t.color ?? null,
+                suggested: guessIcon(String(t.vehicle_type), '', job),
+                count: units.filter((u) => u.vehicle_type === t.vehicle_type).length,
+            })),
+            units: units.map((u) => {
+                const eff = styleFor(ctx, job, String(u.callsign), u.vehicle_type ?? null);
+                return {
+                    callsign: String(u.callsign),
+                    vehicleType: u.vehicle_type ?? null,
+                    department: u.department ?? null,
+                    icon: u.icon ?? null,
+                    color: u.color ?? null,
+                    label: u.label ?? null,
+                    hidden: !!u.hidden,
+                    lastSeen: u.last_seen ?? null,
+                    online: live.has(String(u.callsign)),
+                    effective: { icon: eff.icon, color: eff.color },
+                };
+            }),
+        };
+    });
+
+    app.put('/api/dispatch/emd-units', async (req) => {
+        const { access, pool, actor } = await auth(req);
+        requirePerm(access, 'dispatch.units');
+        const fid = await factionOf(access, req.query);
+        const job = (await dc.factions()).find((f) => f.id === fid)!.job;
+        const b = z
+            .object({ callsign: z.string().min(1).max(80), icon, color: hex, label: z.string().trim().max(80).nullable(), hidden: z.boolean() })
+            .parse(req.body);
+        const [r] = await pool.query<any>('UPDATE vp_emd_units SET icon = ?, color = ?, label = ?, hidden = ? WHERE job = ? AND callsign = ?', [b.icon, b.color, b.label || null, b.hidden, job, b.callsign]);
+        if (!r.affectedRows) throw new HttpError(404, 'Dieses Fahrzeug kennt VantPad noch nicht.');
+        await audit(pool, { actor: actor.name, actorType: 'user', action: 'dispatch.emd_unit_changed', targetType: 'faction', targetId: fid, factionId: fid, data: { callsign: b.callsign, icon: b.icon, color: b.color } });
+        await reloadStyles(ctx);
+        return { ok: true };
+    });
+
+    app.put('/api/dispatch/emd-types', async (req) => {
+        const { access, pool, actor } = await auth(req);
+        requirePerm(access, 'dispatch.units');
+        const fid = await factionOf(access, req.query);
+        const job = (await dc.factions()).find((f) => f.id === fid)!.job;
+        const b = z.object({ vehicleType: z.string().min(1).max(40), icon, color: hex }).parse(req.body);
+        await pool.query('INSERT INTO vp_emd_types (job, vehicle_type, icon, color) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE icon = VALUES(icon), color = VALUES(color)', [job, b.vehicleType, b.icon, b.color]);
+        await audit(pool, { actor: actor.name, actorType: 'user', action: 'dispatch.emd_type_changed', targetType: 'faction', targetId: fid, factionId: fid, data: b });
+        await reloadStyles(ctx);
+        return { ok: true };
+    });
+
+    /** Altes Fahrzeug aus der Liste entfernen (taucht wieder auf, sobald es erneut besetzt wird). */
+    app.delete('/api/dispatch/emd-units', async (req) => {
+        const { access, pool } = await auth(req);
+        requirePerm(access, 'dispatch.units');
+        const fid = await factionOf(access, req.query);
+        const job = (await dc.factions()).find((f) => f.id === fid)!.job;
+        const { callsign } = z.object({ callsign: z.string().min(1).max(80) }).parse(req.query);
+        await pool.query('DELETE FROM vp_emd_units WHERE job = ? AND callsign = ?', [job, callsign]);
+        await reloadStyles(ctx);
+        return { ok: true };
     });
 
     // ---------------------------------------------------------------- Einstellungen

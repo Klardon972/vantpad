@@ -15,6 +15,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { MAP_STATUS, MAP_STATUS_ORDER, type MapStatusKey } from '../lib/mapStatus';
+import { inkOn, unitIconSvg } from '../lib/unitIcons';
 
 export interface MapItem {
     id: string;
@@ -34,6 +35,9 @@ export interface MapItem {
     status?: MapStatusKey;
     /** Immer einzeln und beschriftet (eigene Position, Notruf …) */
     important?: boolean;
+    /** Fahrzeugsymbol (Emergency Dispatch); mit fill = eingestellte Farbe, color bleibt die Statusfarbe (Rand) */
+    icon?: string | null;
+    fill?: string | null;
     /** Verbundene Objekte (Einsatz → Einheiten); bei Auswahl als Linie gezeigt */
     links?: { to: string; pending?: boolean }[];
 }
@@ -86,6 +90,13 @@ function esc(s: string) {
 
 function icon(it: MapItem) {
     const ring = it.ring ? `;--r:${it.ring}` : '';
+    if (it.kind === 'player' && it.icon) {
+        // Fahrzeug: Symbol im Kästchen, Füllung = eingestellte Farbe (sonst Statusfarbe), Rand = Status
+        const bg = it.fill || it.color;
+        const fg = it.fill ? inkOn(it.fill) : '#fff';
+        const arrow = it.heading != null ? `<i class="hd" style="transform:rotate(${-it.heading}deg)"></i>` : '';
+        return L.divIcon({ className: '', html: `<div class="gm-v${it.selected ? ' sel' : ''}" style="--c:${it.color};--f:${bg};--t:${fg}">${arrow}${unitIconSvg(it.icon, 14, 2)}<b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
+    }
     if (it.kind === 'player') {
         const arrow = it.heading != null ? `<i class="hd" style="transform:rotate(${-it.heading}deg)"></i>` : '';
         return L.divIcon({ className: '', html: `<div class="gm-p${it.selected ? ' sel' : ''}" style="--c:${it.color}${ring}">${arrow}<b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
@@ -118,7 +129,7 @@ function sync() {
     const seen = new Set<string>();
     for (const it of props.items) {
         seen.add(it.id);
-        const s = JSON.stringify([it.kind, it.label, it.color, it.ring, it.radius, it.pulse, it.selected, Math.round((it.heading ?? 0) / 5), !!it.title]);
+        const s = JSON.stringify([it.kind, it.label, it.color, it.ring, it.radius, it.pulse, it.selected, Math.round((it.heading ?? 0) / 5), !!it.title, it.icon, it.fill]);
         let e = entries.get(it.id);
         if (e && e.sig !== s) {
             e.layer.remove();
@@ -531,6 +542,48 @@ defineExpose({
     white-space: nowrap;
     font: 600 11px/1 var(--font, system-ui);
     transition: opacity 0.15s;
+}
+.gm-v {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--f);
+    color: var(--t);
+    border: 2px solid var(--c);
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9), 0 1px 4px rgba(0, 0, 0, 0.6);
+    white-space: nowrap;
+    font: 600 11px/1 var(--font, system-ui);
+    transition: opacity 0.15s;
+}
+.gm-v b {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    margin-top: 4px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: rgba(10, 12, 16, 0.82);
+    color: #fff;
+}
+.gm-v .hd {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    margin: -19px 0 0 -4px;
+    border: 4px solid transparent;
+    border-bottom: 7px solid #fff;
+    transform-origin: 4px 19px;
+}
+.gm-v.sel {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
 }
 .gm-p {
     width: 14px;

@@ -56,6 +56,15 @@ const dateText = computed(() => {
     const d = props.date ? new Date(props.date) : new Date();
     return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 });
+// Zeile unter der Überschrift: „Erstellt am 08.12.2026 um 14:05 Uhr von …“ (neue Dokumente: noch nicht gespeichert)
+const createdText = computed(() => {
+    if (!props.date) return null;
+    const d = new Date(props.date);
+    if (Number.isNaN(d.getTime())) return null;
+    const day = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return `Erstellt am ${day} um ${time} Uhr${props.author ? ` von ${props.author}` : ''}`;
+});
 // Dokumentnummer „Dok-<id>“ (überall gleich, danach kann gesucht werden); Aktenzeichen zusätzlich im Stil der Fraktion
 const docNo = computed(() => (props.number ? `Dok-${props.number}` : 'wird vergeben'));
 const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${String(props.number).padStart(5, '0')}` : null));
@@ -90,6 +99,7 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
         </header>
         <div class="sheet-pad">
             <slot name="title" />
+            <div v-if="createdText" class="doc-created">{{ createdText }}</div>
         </div>
         <div class="sheet-pad body-wrap">
             <slot />
@@ -122,6 +132,12 @@ const fileNo = computed(() => (props.number ? `${shortName.value || 'VP'}-${Stri
 <style scoped>
 .lh-docno {
     font-weight: 700;
+}
+/* Direkt unter der Überschrift (bzw. unter „Stand: …“) */
+.doc-created {
+    margin: 2px 0 18px;
+    color: var(--ink-3);
+    font-size: 13px;
 }
 .body-wrap {
     flex: 1;

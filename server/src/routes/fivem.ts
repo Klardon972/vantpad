@@ -1,3 +1,4 @@
+import { ensureStyles, rememberEmd } from '../core/emdStyles.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../core/audit.js';
@@ -167,6 +168,11 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
             .array(z.object({ source: z.number().int(), job: str(50), radioChannel: str(40), status: str(20) }))
             .max(256)
             .default([]),
+        // Export vehtypes (alle Fahrzeugtypen); die Resource schickt sie nur ab und zu mit
+        types: z
+            .array(z.object({ job: str(50), vehicleType: z.union([z.string(), z.number()]).transform((v) => String(v).slice(0, 40)) }))
+            .max(500)
+            .optional(),
     });
 
     /** Vollständiger Spielerstand (alle paar Sekunden). Ersetzt den bisherigen Stand. */
@@ -178,6 +184,15 @@ export function fivemRoutes(app: FastifyInstance, ctx: AppContext, onPlayers: ()
         const next = new Map<string, (typeof players)[number] & { updatedAt: number }>();
         for (const p of players) next.set(p.identifier, { ...p, updatedAt: now });
         ctx.fivem.players = next;
+        if (emd) {
+            const bySource = new Map(players.map((p) => [p.source, p.job]));
+            await rememberEmd(
+                ctx,
+                emd.units.map((u) => ({ callsign: u.callsign, job: u.job ?? bySource.get(u.source) ?? null, vehicleType: u.vehicleType ?? null, department: u.department ?? null })),
+                emd.types?.map((t) => ({ job: t.job ?? null, vehicleType: t.vehicleType })),
+            ).catch(() => {});
+            await ensureStyles(ctx);
+        }
         for (const p of players) if (p.groups) await rememberGroups(ctx, p.license, p.groups).catch(() => {});
         await ctx.timeclock.sync();
         onPlayers();

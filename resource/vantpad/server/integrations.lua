@@ -9,6 +9,8 @@ end
 -- Besetzte Fahrzeuge (Funkrufname, Status, Funkkanal, Einsatz) und Leitstellen über die Server-Exports
 -- mannedvehicles / mannedcontrol. Wird mit jedem Spielerstand an VantPad geschickt (Livemap, Leitstelle).
 
+local lastTypes = 0
+
 --- Stand für den Spielerstand; nil = Emergency Dispatch läuft nicht.
 function VP.emdSnapshot()
     local res = Config.EmergencyDispatch
@@ -46,6 +48,21 @@ function VP.emdSnapshot()
             end
             if #out.control >= 250 then break end
         end
+    end
+    -- Alle Fahrzeugtypen (Export vehtypes) alle 5 Minuten mitschicken: VantPad zeigt sie in den Einheiten-Einstellungen
+    if GetGameTimer() - lastTypes > 300000 or lastTypes == 0 then
+        local okT, types = pcall(function() return exports[res]:vehtypes() end)
+        if okT and type(types) == 'table' then
+            out.types = {}
+            for _, t in pairs(types) do
+                if type(t) == 'table' and t.vehtype then
+                    out.types[#out.types + 1] = { job = t.job and tostring(t.job) or nil, vehicleType = tostring(t.vehtype) }
+                end
+                if #out.types >= 500 then break end
+            end
+            if #out.types == 0 then out.types = nil end
+        end
+        lastTypes = GetGameTimer()
     end
     return out
 end

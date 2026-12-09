@@ -9,6 +9,7 @@
  */
 import type { AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
+import { styleFor } from './emdStyles.js';
 
 export interface EmdUnit {
     source: number;
@@ -90,6 +91,10 @@ export interface EmdVehicle {
     department: string | null;
     crew: { identifier: string | null; name: string; source: number }[];
     position: { x: number; y: number } | null;
+    /** Darstellung in VantPad (in der Leitstelle einstellbar): Symbol, Farbe, Anzeigename */
+    icon: string;
+    color: string | null;
+    label: string | null;
 }
 
 /**
@@ -105,6 +110,8 @@ export function emdVehicles(ctx: AppContext, jobs: Set<string> | null): EmdVehic
         const p = bySource.get(u.source);
         const job = u.job ?? p?.job ?? null;
         if (jobs && (!job || !jobs.has(job))) continue;
+        const style = styleFor(ctx, job, u.callsign, u.vehicleType);
+        if (style.hidden) continue;
         const g = groups.get(u.callsign) ?? {
             callsign: u.callsign,
             job,
@@ -117,6 +124,9 @@ export function emdVehicles(ctx: AppContext, jobs: Set<string> | null): EmdVehic
             department: u.department,
             crew: [],
             position: null,
+            icon: style.icon,
+            color: style.color,
+            label: style.label,
         };
         g.crew.push({ identifier: p?.identifier ?? null, name: p?.name ?? `Spieler ${u.source}`, source: u.source });
         if (p && !g.position && !p.hidden) g.position = { x: p.x, y: p.y };

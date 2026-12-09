@@ -9,10 +9,12 @@ import { DISPATCH_STATUS, MODE_LABELS, SOURCE_LABELS, UNIT_STATUS, describeFeed 
 import { ago, dateTime } from '../lib/format';
 import { session } from '../lib/session';
 import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey } from '../lib/mapStatus';
+import EmdUnitSettings from '../components/EmdUnitSettings.vue';
+import UnitIconBadge from '../components/UnitIconBadge.vue';
 
 const route = useRoute();
 const router = useRouter();
-const tab = ref<'live' | 'archive' | 'units' | 'settings'>((route.query.tab as any) ?? 'live');
+const tab = ref<'live' | 'archive' | 'units' | 'vehicles' | 'settings'>((route.query.tab as any) ?? 'live');
 watch(tab, (t) => router.replace({ query: { ...route.query, tab: t === 'live' ? undefined : t } }));
 
 const st = ref<any>(null);
@@ -183,8 +185,10 @@ const mapItems = computed<MapItem[]>(() => {
             x: v.position.x,
             y: v.position.y,
             color: MAP_STATUS[s].color,
+            icon: v.icon,
+            fill: v.color,
             status: s,
-            label: `${v.callsign}${v.status ? ` · S${v.status}` : ''}`,
+            label: `${v.label || v.callsign}${v.status ? ` · S${v.status}` : ''}`,
             title: `${v.callsign}${v.statusText ? ` · ${v.statusText}` : ''} · ${v.crew.map((c: any) => c.name).join(', ')}`,
             selected: mark === `e${v.callsign}`,
             important: s === 'alarm',
@@ -379,6 +383,7 @@ async function saveEdit() {
                     <button :class="{ on: tab === 'live' }" @click="tab = 'live'">Live</button>
                     <button :class="{ on: tab === 'archive' }" @click="tab = 'archive'">Archiv</button>
                     <button v-if="st.can.units" :class="{ on: tab === 'units' }" @click="tab = 'units'">Einheiten</button>
+                    <button v-if="st.can.units" :class="{ on: tab === 'vehicles' }" @click="tab = 'vehicles'">Fahrzeuge</button>
                     <button v-if="st.can.units" :class="{ on: tab === 'settings' }" @click="tab = 'settings'">Einstellungen</button>
                 </nav>
             </div>
@@ -460,10 +465,14 @@ async function saveEdit() {
                         </div>
                         <p v-if="!st.emd.vehicles.length" class="faint small">Kein Fahrzeug besetzt.</p>
                         <div v-for="v in emdSorted" :key="v.callsign" class="unit emd" :class="{ open: emdOpen === v.callsign, marked: markedUnit === `e${v.callsign}` }" @click="emdOpen = emdOpen === v.callsign ? null : v.callsign">
-                            <span class="fms" :class="emdTone(v.status)" :title="v.statusText ?? ''">{{ v.status ?? '–' }}</span>
+                            <span class="vico">
+                                <UnitIconBadge :icon="v.icon" :color="v.color" />
+                                <span class="fms sm" :class="emdTone(v.status)" :title="v.statusText ?? ''">{{ v.status ?? '–' }}</span>
+                            </span>
                             <div class="grow">
                                 <div class="row">
-                                    <strong>{{ v.callsign }}</strong>
+                                    <strong>{{ v.label || v.callsign }}</strong>
+                                    <span v-if="v.label" class="faint small">{{ v.callsign }}</span>
                                     <span v-if="v.statusText" class="faint small">{{ v.statusText }}</span>
                                 </div>
                                 <div class="small faint">
@@ -743,6 +752,9 @@ async function saveEdit() {
                 </table>
             </section>
 
+            <!-- FAHRZEUGE (Emergency Dispatch) -->
+            <EmdUnitSettings v-if="tab === 'vehicles' && st.can.units" :query="qf()" @saved="load" />
+
             <!-- EINSTELLUNGEN -->
             <section v-if="tab === 'settings' && settings" class="panel settings">
                 <label class="field">
@@ -806,6 +818,22 @@ async function saveEdit() {
 <style scoped>
 .unit.emd {
     cursor: pointer;
+}
+/* Fahrzeugsymbol mit FMS-Status als kleines Schild unten rechts */
+.vico {
+    position: relative;
+    flex: none;
+    align-self: flex-start;
+}
+.fms.sm {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    min-width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    box-shadow: 0 0 0 2px var(--surface);
 }
 .fms {
     min-width: 28px;

@@ -4,6 +4,7 @@ import { actorKey, actorName, requirePerm, type Access } from '../core/access.js
 import { authenticate } from '../core/auth.js';
 import { OPEN } from '../core/dispatch.js';
 import { FMS, emdUnitByIdentifier, emdVehicles, getEmdState } from '../core/integrations.js';
+import { ensureStyles, styleFor } from '../core/emdStyles.js';
 import { nearestPostal } from '../core/postals.js';
 import { HttpError, type AppContext } from '../context.js';
 import type { Row } from '../db/pool.js';
@@ -47,6 +48,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
         const unitOf = new Map(um.map((r) => [String(r.identifier), { id: Number(r.id), name: String(r.name), initials: String(r.initials), color: String(r.color), status: String(r.status) }]));
 
         // Emergency Dispatch: Funkrufname, Status und Funkkanal des besetzten Fahrzeugs
+        await ensureStyles(ctx);
         const emd = emdUnitByIdentifier(ctx);
         // Dienstnummern für die Beschriftung
         const [sn] = factions.length
@@ -82,7 +84,7 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
                 unit: unitOf.get(p.identifier) ?? null,
                 me: p.identifier === key,
                 postal: nearestPostal(p.x, p.y)?.code ?? null,
-                emd: emd.has(p.identifier) ? emdView(emd.get(p.identifier)!) : null,
+                emd: emd.has(p.identifier) ? emdView(emd.get(p.identifier)!, p.job) : null,
                 serviceNo: serviceNo.get(`${f.id}:${p.identifier}`) ?? null,
             });
         }
@@ -258,8 +260,12 @@ export function livemapRoutes(app: FastifyInstance, ctx: AppContext) {
         };
     }
 
-    function emdView(u: { callsign: string; status: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null }) {
+    function emdView(u: { callsign: string; job: string | null; status: string | null; vehicleType: string | null; radioChannel: string | null; dispatch: string | null; department: string | null }, playerJob: string) {
+        const st = styleFor(ctx, u.job ?? playerJob, u.callsign, u.vehicleType);
         return {
+            icon: st.hidden ? null : st.icon,
+            color: st.color,
+            label: st.label,
             callsign: u.callsign,
             status: u.status,
             statusText: u.status != null ? (FMS[u.status] ?? null) : null,

@@ -79,10 +79,10 @@ describe.each([
 
     it('legt Tabellen an und ist wiederholbar', async () => {
         const a = await call('POST', '/api/setup/migrate');
-        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern', 'konten', 'bilder']);
+        expect(a.body.applied).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern', 'konten', 'bilder', 'emd_einheiten']);
         const b = await call('POST', '/api/setup/migrate');
         expect(b.body.applied).toEqual([]);
-        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern', 'konten', 'bilder']);
+        expect(b.body.skipped).toEqual(['grundlage', 'dokumente', 'buergerakte', 'dienstzeiten', 'leitstelle', 'kalender_nachrichten', 'gesetzbuch', 'personal', 'notbetrieb', 'superuser', 'nummern', 'wiki', 'qualifikationen', 'patienten_auftraege', 'fahrzeugmodelle', 'notbetrieb_abgleich', 'anbindungen', 'dienstnummern', 'konten', 'bilder', 'emd_einheiten']);
     }, 120_000); // alle Migrationen zweimal; parallel zu den anderen Tests gegen dieselbe Datenbank
 
     it('erkennt das Framework', async () => {

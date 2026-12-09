@@ -1257,6 +1257,33 @@ export const migrations: Migration[] = [
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
         ],
     },
+    {
+        id: 21,
+        name: 'emd_einheiten',
+        up: [
+            // Von Emergency Dispatch gemeldete Fahrzeuge (je Job und Funkrufname) mit eigener Darstellung in VantPad
+            `CREATE TABLE IF NOT EXISTS vp_emd_units (
+                job VARCHAR(50) NOT NULL,
+                callsign VARCHAR(80) NOT NULL,
+                vehicle_type VARCHAR(40) NULL,
+                department VARCHAR(80) NULL,
+                icon VARCHAR(20) NULL,
+                color CHAR(7) NULL,
+                label VARCHAR(80) NULL,
+                hidden TINYINT(1) NOT NULL DEFAULT 0,
+                last_seen TIMESTAMP NULL,
+                PRIMARY KEY (job, callsign)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+            // Fahrzeugtypen (Export vehtypes bzw. aus den Fahrzeugen) mit Standard-Symbol und -Farbe
+            `CREATE TABLE IF NOT EXISTS vp_emd_types (
+                job VARCHAR(50) NOT NULL,
+                vehicle_type VARCHAR(40) NOT NULL,
+                icon VARCHAR(20) NULL,
+                color CHAR(7) NULL,
+                PRIMARY KEY (job, vehicle_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+        ],
+    },
 ];
 
 function checksum(m: Migration): string {

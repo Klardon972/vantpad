@@ -136,6 +136,48 @@ describe('Anbindungen', () => {
             expect((await as('GET', '/api/livemap')).body.emdUnits).toBeNull();
         });
 
+        it('Emergency Dispatch: Fahrzeuge und Typen werden erkannt, Symbol und Farbe sind einstellbar', async () => {
+            const { forgetSeen } = await import('../src/core/emdStyles.js');
+            forgetSeen(ctx);
+            const emd = {
+                units: [
+                    { source: 3, callsign: 'Christoph 1/83-1', vehicleType: 'RTW', job: 'ambulance', status: 2, department: 'Rettungswache 1' },
+                    { source: 5, callsign: 'Christoph 1/82-1', vehicleType: 'NEF', job: 'ambulance', status: 1 },
+                ],
+                control: [],
+                types: [{ job: 'ambulance', vehicleType: 'RTW' }, { job: 'ambulance', vehicleType: 'KTW' }, { job: 'fire', vehicleType: 'HLF' }],
+            };
+            const players = [player(3, 'cccc3333', 'ambulance', 'Jonas Weber', 300, -600), player(5, 'dddd4444', 'ambulance', 'Paul Kraft', 310, -610)];
+            expect((await call('POST', '/api/fivem/players', { players, emd }, sv())).status).toBe(200);
+            const facs = (await as('GET', '/api/dispatch/targets')).body;
+            const amb = facs.find((f: any) => f.job === 'ambulance');
+            const q = `?faction=${amb.id}`;
+            const list = await as('GET', `/api/dispatch/emd-units${q}`);
+            expect(list.status).toBe(200);
+            expect(list.body.types.map((t: any) => t.vehicleType)).toEqual(['KTW', 'NEF', 'RTW']); // nur eigener Job, auch unbesetzte Typen
+            expect(list.body.units.map((u: any) => [u.callsign, u.online, u.effective.icon])).toEqual([
+                ['Christoph 1/82-1', true, 'nef'],
+                ['Christoph 1/83-1', true, 'rtw'],
+            ]);
+            // Typ einstellen: gilt für alle Fahrzeuge des Typs
+            expect((await as('PUT', `/api/dispatch/emd-types${q}`, { vehicleType: 'RTW', icon: 'ktw', color: '#e11d48' })).status).toBe(200);
+            // einzelnes Fahrzeug überschreibt den Typ
+            expect((await as('PUT', `/api/dispatch/emd-units${q}`, { callsign: 'Christoph 1/82-1', icon: 'heli', color: '#2563eb', label: 'Christoph 82', hidden: false })).status).toBe(200);
+            expect((await as('PUT', `/api/dispatch/emd-units${q}`, { callsign: 'Gibt es nicht', icon: null, color: null, label: null, hidden: false })).status).toBe(404);
+            expect((await as('PUT', `/api/dispatch/emd-types${q}`, { vehicleType: 'RTW', icon: '<script>', color: 'rot' })).status).toBe(400);
+            const ds = await as('GET', `/api/dispatch/state${q}`);
+            const byCs = Object.fromEntries(ds.body.emd.vehicles.map((v: any) => [v.callsign, v]));
+            expect(byCs['Christoph 1/83-1']).toMatchObject({ icon: 'ktw', color: '#e11d48', label: null });
+            expect(byCs['Christoph 1/82-1']).toMatchObject({ icon: 'heli', color: '#2563eb', label: 'Christoph 82' });
+            const map = await as('GET', '/api/livemap');
+            expect(map.body.players.find((p: any) => p.identifier === 'char1:cccc3333').emd).toMatchObject({ icon: 'ktw', color: '#e11d48' });
+            // ausgeblendet: erscheint nicht mehr in Leitstelle und Livemap
+            await as('PUT', `/api/dispatch/emd-units${q}`, { callsign: 'Christoph 1/82-1', icon: null, color: null, label: null, hidden: true });
+            expect((await as('GET', `/api/dispatch/state${q}`)).body.emd.vehicles.map((v: any) => v.callsign)).toEqual(['Christoph 1/83-1']);
+            // ohne Recht „Einheiten verwalten“ kein Zugriff
+            expect((await call('GET', `/api/dispatch/emd-units${q}`)).status).toBe(401);
+        });
+
         it('Sperrzonen werden als Kreis auf der Livemap gezeigt, aktualisiert und entfernt', async () => {
             const zone = (id: number, reason: string) => ({ id, x: 100 + id, y: 200, radius: 150, reason, job: 'police' });
             expect((await call('POST', '/api/fivem/zones', { zones: [zone(1, 'Banküberfall'), zone(2, 'Unfall')], full: true }, sv())).status).toBe(200);

@@ -197,7 +197,7 @@
 .doc-state {
     font: italic 400 14px var(--serif);
     color: var(--ink-2);
-    margin-bottom: 18px;
+    margin-bottom: 2px;
 }
 
 /* ---------------------------------------------------------------- Fließtext */

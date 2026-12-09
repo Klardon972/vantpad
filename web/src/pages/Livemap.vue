@@ -8,6 +8,7 @@ import { DISPATCH_STATUS, UNIT_STATUS } from '../lib/dispatch';
 import { ago } from '../lib/format';
 import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey, type MapStatusKey } from '../lib/mapStatus';
 import PhoneLink from '../components/PhoneLink.vue';
+import UnitIconBadge from '../components/UnitIconBadge.vue';
 
 // Arten von Orten, die man auf der Karte eintragen kann
 const CATEGORIES: Record<string, { label: string; color: string; sym: string }> = {
@@ -118,10 +119,13 @@ const items = computed<MapItem[]>(() => {
                 y: p.y,
                 heading: p.heading,
                 color: MAP_STATUS[st].color,
+                // Emergency-Dispatch-Fahrzeug: eingestelltes Symbol und Farbe
+                icon: p.emd?.icon ?? null,
+                fill: p.emd?.color ?? null,
                 // Bei mehreren Fraktionen: Umrandung in Fraktionsfarbe
                 ring: multiFaction.value ? (factionById.value.get(p.factionId)?.color ?? undefined) : undefined,
                 status: st,
-                label: p.emd ? `${p.emd.callsign}${p.emd.status ? ` · S${p.emd.status}` : ''}` : `${p.serviceNo ? `${p.serviceNo} ` : ''}${p.unit ? `${p.unit.initials} ${p.name.split(' ')[0]}` : p.name}`,
+                label: p.emd ? `${p.emd.label || p.emd.callsign}${p.emd.status ? ` · S${p.emd.status}` : ''}` : `${p.serviceNo ? `${p.serviceNo} ` : ''}${p.unit ? `${p.unit.initials} ${p.name.split(' ')[0]}` : p.name}`,
                 title: `${p.name}${p.emd ? ` · ${p.emd.callsign}${p.emd.statusText ? ` (Status ${p.emd.status}: ${p.emd.statusText})` : ''}` : ''}${p.unit ? ` · ${p.unit.name}` : ''}${p.inVehicle ? ' · im Fahrzeug' : ''}${p.postal ? ` · PLZ ${p.postal}` : ''}`,
                 // Auswahl direkt oder über die Einheit / das Fahrzeug in der Liste
                 selected: s === `p${p.identifier}` || (!!p.unit && s === `u${p.unit.id}`) || (!!p.emd && s === `e${p.emd.callsign}`),
@@ -402,10 +406,11 @@ function newDispatch(at: { x: number; y: number }) {
             <template v-if="emdShown.length">
                 <strong class="emd-h">Emergency Dispatch</strong>
                 <button v-for="u in emdShown" :key="u.callsign" class="unit" @click="openEmd(u)">
-                    <span class="ini emd" :title="u.statusText ?? ''">{{ u.status ?? '–' }}</span>
+                    <UnitIconBadge :icon="u.icon" :color="u.color" />
                     <span class="u-main">
                         <span class="u-top">
-                            <span class="u-name">{{ u.callsign }}</span>
+                            <span class="u-name">{{ u.label || u.callsign }}</span>
+                            <span class="fms-n" :class="emdTone(u.status)" :title="u.statusText ?? ''">S{{ u.status ?? '–' }}</span>
                             <span v-if="u.dispatch" class="faint small u-no">E {{ u.dispatch }}</span>
                         </span>
                         <span class="faint small u-sub">{{ [u.vehicleType, u.crew.map((c: any) => c.name).join(', '), u.radioChannel ? `Kanal ${u.radioChannel}` : ''].filter(Boolean).join(' · ') }}</span>
@@ -480,7 +485,13 @@ function newDispatch(at: { x: number; y: number }) {
                 </div>
             </template>
             <template v-else-if="selected.kind === 'emd'">
-                <strong>{{ selected.v.callsign }}</strong>
+                <div class="emd-title">
+                    <UnitIconBadge :icon="selected.v.icon" :color="selected.v.color" :size="32" />
+                    <span>
+                        <strong>{{ selected.v.label || selected.v.callsign }}</strong>
+                        <span v-if="selected.v.label" class="faint small"> · {{ selected.v.callsign }}</span>
+                    </span>
+                </div>
                 <div class="small muted">{{ [selected.v.vehicleType, selected.v.department].filter(Boolean).join(' · ') }}</div>
                 <div class="row">
                     <span class="chip tiny" :class="emdTone(selected.v.status)">Status {{ selected.v.status ?? '–' }}{{ selected.v.statusText ? `: ${selected.v.statusText}` : '' }}</span>
@@ -617,6 +628,29 @@ function newDispatch(at: { x: number; y: number }) {
 }
 .cats {
     flex-wrap: wrap;
+}
+.fms-n {
+    flex: none;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #64748b;
+    color: #fff;
+}
+.fms-n.ok {
+    background: #16a34a;
+}
+.fms-n.warn {
+    background: #d97706;
+}
+.fms-n.bad {
+    background: #e11d48;
+}
+.emd-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 .emd-h {
     margin-top: 8px;
