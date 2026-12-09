@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Strafenrechner-Baustein im Dokument-Editor (Tiptap-Knoten „penaltyBlock“).
-// Im Dokument steht nur die Zusammenfassung. „Bearbeiten“ öffnet den vollständigen Strafenrechner als Fenster;
+// Im Dokument steht das Strafmaß als normale Tabelle. „Bearbeiten“ öffnet den vollständigen Strafenrechner;
 // „Speichern“ schreibt Auswahl und Ergebnis in den Knoten und kehrt ins Dokument zurück.
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PenaltyCalculator from '../pages/PenaltyCalculator.vue';
+import { ask } from '../lib/dialog';
 import { parsePenaltyData, penaltyHtml, type PenaltyData } from '../lib/penaltyBlock';
-import Icon from './Icon.vue';
 
 const props = defineProps(nodeViewProps);
 
@@ -16,7 +16,6 @@ watch(
     (v) => (data.value = parsePenaltyData(v)),
 );
 const html = computed(() => penaltyHtml(JSON.stringify(data.value)));
-const count = computed(() => data.value.items.reduce((n, i) => n + (Number(i.count) || 1), 0));
 
 const open = ref(false);
 function save(next: PenaltyData) {
@@ -24,13 +23,13 @@ function save(next: PenaltyData) {
     props.updateAttributes({ data: JSON.stringify(next) });
     open.value = false;
 }
-function reset() {
+async function reset() {
     if (!data.value.items.length) return;
-    if (!confirm('Alle ausgewählten Straftaten aus diesem Baustein entfernen?')) return;
+    if (!(await ask('Alle ausgewählten Tatbestände aus dem Strafmaß entfernen?', { title: 'Zurücksetzen', confirmLabel: 'Zurücksetzen', danger: true }))) return;
     save({ items: [], reduction: 0 });
 }
 
-// Esc schließt das Fenster ohne zu speichern
+// Esc schließt das Fenster ohne zu speichern (nicht das Tablet)
 function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && open.value) {
         e.stopPropagation();
@@ -42,165 +41,95 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 </script>
 
 <template>
-    <NodeViewWrapper class="pblock-edit" :class="{ sel: selected }" contenteditable="false" data-drag-handle>
-        <div class="pbe-bar">
-            <span class="pbe-ico"><Icon name="laws" :size="15" /></span>
-            <span class="pbe-title">
-                <b>Strafenrechner</b>
-                <span>{{ count ? `${count} ${count === 1 ? 'Tatbestand' : 'Tatbestände'}` : 'Noch keine Tatbestände' }}<template v-if="data.summary"> · {{ data.summary }}</template></span>
-            </span>
-            <button v-if="editor.isEditable" type="button" class="pbe-btn" :disabled="!data.items.length" @click="reset">Zurücksetzen</button>
-            <button v-if="editor.isEditable" type="button" class="pbe-btn primary" @click="open = true">Bearbeiten</button>
+    <NodeViewWrapper class="pbe" :class="{ sel: selected }" contenteditable="false" data-drag-handle>
+        <div class="pbe-head">
+            <span class="pbe-label">Strafmaß</span>
+            <template v-if="editor.isEditable">
+                <button type="button" class="pbe-act" @click="open = true">Bearbeiten</button>
+                <button v-if="data.items.length" type="button" class="pbe-act" @click="reset">Zurücksetzen</button>
+            </template>
         </div>
         <!-- penaltyHtml maskiert alle Inhalte -->
-        <div class="pbe-sum" v-html="html" />
+        <div class="pbe-body" v-html="html" @dblclick="editor.isEditable && (open = true)" />
 
         <Teleport to="body">
-            <div v-if="open" class="pbe-overlay" @mousedown.self="open = false">
-                <div class="pbe-win" role="dialog" aria-label="Strafenrechner">
-                    <PenaltyCalculator embedded :initial="{ items: data.items, reduction: data.reduction }" @save="save" @cancel="open = false" />
+            <Transition name="pbe-fade">
+                <div v-if="open" class="pbe-bg" @mousedown.self="open = false">
+                    <div class="pbe-win panel" role="dialog" aria-modal="true" aria-label="Strafenrechner">
+                        <PenaltyCalculator embedded :initial="{ items: data.items, reduction: data.reduction }" @save="save" @cancel="open = false" />
+                    </div>
                 </div>
-            </div>
+            </Transition>
         </Teleport>
     </NodeViewWrapper>
 </template>
 
 <style scoped>
-/* Farben vom Blatt (helles/dunkles Papier), Akzent aus dem VantPad-Design */
-.pblock-edit {
-    margin: 12px 0;
-    border: 1px solid var(--ink-line);
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--paper);
-    color: var(--ink);
-    font: 400 14px/1.45 var(--font);
+.pbe {
+    margin: 0.6em 0 0.2em;
+    border-radius: 4px;
     user-select: none;
 }
-.pblock-edit.sel {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+.pbe.sel {
+    outline: 2px solid color-mix(in oklab, var(--accent) 60%, transparent);
+    outline-offset: 4px;
 }
-.pbe-bar {
+.pbe-head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px 8px 12px;
-    background: var(--paper-th);
-    border-bottom: 1px solid var(--ink-line);
+    align-items: baseline;
+    gap: 4px;
+    margin-bottom: 4px;
 }
-.pbe-ico {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
-    color: var(--accent);
-    flex: none;
-}
-.pbe-title {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-    line-height: 1.2;
-}
-.pbe-title b {
-    font-weight: 700;
-    font-size: 13.5px;
+.pbe-label {
+    margin-right: auto;
+    font-weight: 650;
     color: var(--ink);
 }
-.pbe-title span {
-    font-size: 12px;
-    color: var(--ink-3);
-}
-.pbe-btn {
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 7px;
-    border: 1px solid var(--ink-line);
+/* Wie die Knöpfe der Werkzeugleiste: Text, erst beim Überfahren hinterlegt */
+.pbe-act {
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
     background: transparent;
     color: var(--ink-2);
-    font: 600 12.5px var(--font);
+    font: 550 12.5px var(--font);
     cursor: pointer;
 }
-.pbe-btn:hover:not(:disabled) {
+.pbe-act:hover {
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
     color: var(--ink);
-    border-color: var(--ink-3);
 }
-.pbe-btn:disabled {
-    opacity: 0.45;
+.pbe-body {
     cursor: default;
 }
-.pbe-btn.primary {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink, #fff);
-}
-.pbe-btn.primary:hover {
-    background: color-mix(in oklab, var(--accent) 85%, #fff);
-    color: var(--accent-ink, #fff);
-}
-.pbe-sum :deep(.pblock) {
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    font-size: 13.5px;
-}
-.pbe-sum :deep(.pb-head) {
-    display: none;
-}
-.pbe-sum :deep(.pb-table) {
+.pbe-body :deep(.pblock) {
     margin: 0;
 }
-.pbe-sum :deep(.pb-table th) {
-    background: transparent;
-    color: var(--ink-3);
-    font-size: 11.5px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    border-top: 0;
-}
-.pbe-sum :deep(.pb-table td) {
-    color: var(--ink);
-}
-.pbe-sum :deep(.pb-table tr:last-child td) {
-    border-bottom: 0;
-}
-.pbe-sum :deep(.pb-none) {
-    padding: 14px 12px;
-    color: var(--ink-3);
-    opacity: 1;
-}
-.pbe-sum :deep(.pb-total) {
-    background: color-mix(in oklab, var(--accent) 7%, transparent);
-}
-.pbe-sum :deep(.pb-total span) {
-    color: var(--ink-3);
-    opacity: 1;
-}
-.pbe-sum :deep(.pb-total b) {
-    color: var(--ink);
-}
-.pbe-overlay {
+
+.pbe-bg {
     position: fixed;
     inset: 0;
     z-index: 900;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     padding: 2vh 2vw;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(6, 4, 12, 0.55);
+    backdrop-filter: blur(3px);
 }
 .pbe-win {
     width: min(1280px, 100%);
     height: 100%;
     overflow: hidden;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: var(--bg, #111);
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+}
+.pbe-fade-enter-active,
+.pbe-fade-leave-active {
+    transition: opacity 0.14s ease;
+}
+.pbe-fade-enter-from,
+.pbe-fade-leave-to {
+    opacity: 0;
 }
 </style>

@@ -92,20 +92,20 @@ const num = (n: unknown) => (Number.isFinite(Number(n)) ? Number(n) : 0);
 export function penaltyHtml(text: string): string {
     const d = parsePenaltyData(text);
     const lines = d.lines ?? [];
-    if (!lines.length) return '<div class="pblock empty"><div class="pb-head">Strafenberechnung</div><p class="pb-none">Keine Tatbestände ausgewählt.</p></div>';
+    if (!lines.length) return '<div class="pblock empty"><p class="pb-none">Noch keine Tatbestände eingetragen.</p></div>';
     const rows = lines
         .map((l) => {
             const c = Math.max(1, num(l.count));
-            const name = `${esc(l.ref)} <span class="pb-t">${esc(l.title)}</span>${l.label ? ` <span class="pb-l">– ${esc(l.label)}</span>` : ''}${l.mode === 'fine' ? ' <span class="pb-l">(Geldstrafe statt Haft)</span>' : ''}`;
-            return `<tr><td>${name}</td><td class="n">${c}</td><td class="n">${num(l.jail) ? `${num(l.jail) * c} HE` : '–'}</td><td class="n">${num(l.fine) ? esc(money(num(l.fine) * c)) : '–'}</td><td class="n">${num(l.points) ? num(l.points) * c : '–'}</td></tr>`;
+            const name = `${esc(l.ref)} ${esc(l.title)}${l.label ? ` <span class="pb-l">(${esc(l.label)})</span>` : ''}${l.mode === 'fine' ? ' <span class="pb-l">– Geldstrafe statt Haft</span>' : ''}`;
+            return `<tr><td>${name}</td><td class="n">${c}×</td><td class="n">${num(l.jail) ? `${num(l.jail) * c} HE` : '–'}</td><td class="n">${num(l.fine) ? esc(money(num(l.fine) * c)) : '–'}</td><td class="n">${num(l.points) ? num(l.points) * c : '–'}</td></tr>`;
         })
         .join('');
     const t = d.totals;
-    const extras = lines.filter((l) => l.extra).map((l) => `<li>${esc(l.ref)}: ${esc(l.extra)}</li>`);
-    const total = t
-        ? `<div class="pb-total"><span><b>${t.life ? 'lebenslang' : `${num(t.jail)} HE`}</b>Haft</span><span><b>${esc(money(num(t.fine)))}</b>Geldstrafe</span><span><b>${num(t.points)}</b>Punkte</span></div>`
+    const foot = t
+        ? `<tfoot><tr><td>Gesamt${d.reduction ? ` <span class="pb-l">(nach ${num(d.reduction)} % Minderung)</span>` : ''}</td><td class="n"></td><td class="n">${t.life ? 'lebenslang' : `${num(t.jail)} HE`}</td><td class="n">${esc(money(num(t.fine)))}</td><td class="n">${num(t.points) || '–'}</td></tr></tfoot>`
         : '';
-    return `<div class="pblock"><div class="pb-head">Strafenberechnung</div><table class="pb-table"><thead><tr><th>Vorschrift</th><th class="n">Anz.</th><th class="n">Haft</th><th class="n">Geldstrafe</th><th class="n">Punkte</th></tr></thead><tbody>${rows}</tbody></table>${
-        d.reduction ? `<p class="pb-red">Minderung ${num(d.reduction)} %${t ? ` (vorher ${num(t.rawJail)} HE, ${esc(money(num(t.rawFine)))})` : ''}</p>` : ''
-    }${total}${extras.length ? `<div class="pb-extra"><b>Nebenfolgen</b><ul>${extras.join('')}</ul></div>` : ''}</div>`;
+    const extras = lines.filter((l) => l.extra).map((l) => `<li>${esc(l.ref)}: ${esc(l.extra)}</li>`);
+    return `<div class="pblock"><table class="pb-table"><thead><tr><th>Tatbestand</th><th class="n">Anz.</th><th class="n">Haft</th><th class="n">Geldstrafe</th><th class="n">Punkte</th></tr></thead><tbody>${rows}</tbody>${foot}</table>${
+        d.reduction && t ? `<p class="pb-note">Ohne Minderung: ${num(t.rawJail)} HE, ${esc(money(num(t.rawFine)))}.</p>` : ''
+    }${extras.length ? `<p class="pb-note">Nebenfolgen:</p><ul class="pb-extra">${extras.join('')}</ul>` : ''}</div>`;
 }

@@ -627,65 +627,41 @@
 
 /* Strafenrechner-Baustein in der Ansicht */
 .paper-body .pblock {
-    margin: 0.9em 0;
-    border: 1px solid var(--ink-line);
-    border-radius: 4px;
-    overflow: hidden;
-    font-size: 0.92em;
-}
-.paper-body .pb-head {
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--ink-line);
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    font-size: 0.82em;
+    margin: 0.4em 0 1.1em;
 }
 .paper-body .pb-table {
-    width: 100%;
     margin: 0;
-    border: 0;
-}
-.paper-body .pb-table th,
-.paper-body .pb-table td {
-    border-left: 0;
-    border-right: 0;
 }
 .paper-body .pb-table .n {
+    width: 1%;
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+.paper-body .pb-table tfoot td {
+    background: var(--paper-th);
+    font-weight: 650;
+    border-top: 2px solid var(--ink-2);
+}
 .paper-body .pb-l {
-    opacity: 0.75;
+    color: var(--ink-2);
+    font-weight: 400;
 }
-.paper-body .pb-red,
-.paper-body .pb-none {
-    margin: 0;
-    padding: 6px 10px;
-    opacity: 0.8;
-}
-.paper-body .pb-total {
-    display: flex;
-    justify-content: flex-end;
-    gap: 22px;
-    padding: 8px 12px;
-    border-top: 1px solid var(--ink-line);
-}
-.paper-body .pb-total span {
-    display: grid;
-    text-align: right;
-    font-size: 0.85em;
-    opacity: 0.85;
-}
-.paper-body .pb-total b {
-    font-size: 1.15em;
-    opacity: 1;
+.paper-body .pb-note {
+    margin: 0.5em 0 0;
+    color: var(--ink-2);
+    font-size: 0.92em;
 }
 .paper-body .pb-extra {
-    padding: 6px 12px 8px;
-    border-top: 1px solid var(--ink-line);
+    margin: 0.2em 0 0;
+    color: var(--ink-2);
+    font-size: 0.92em;
 }
-.paper-body .pb-extra ul {
-    margin: 4px 0 0;
+.paper-body .pb-none {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px dashed var(--paper-cell);
+    border-radius: 4px;
+    color: var(--ink-3);
+    font-style: italic;
 }
