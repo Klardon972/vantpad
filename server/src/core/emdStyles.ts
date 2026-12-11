@@ -11,7 +11,7 @@ import type { Row } from '../db/pool.js';
 
 export const ICON_IDS = [
     'rtw', 'ktw', 'nef', 'heli', 'cross', 'fire', 'ladder', 'rw', 'elw', 'flame', 'boat',
-    'police', 'civil', 'moto', 'bike', 'bus', 'dog', 'swat', 'badge', 'car', 'truck', 'tow', 'person', 'station', 'star',
+    'police', 'civil', 'moto', 'bike', 'bus', 'dog', 'swat', 'badge', 'car', 'truck', 'tow', 'person', 'station', 'star', 'star2',
 ] as const;
 
 export interface EmdStyle {

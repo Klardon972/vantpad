@@ -117,7 +117,7 @@ async function forget(u: any) {
                 <p v-if="!data.types.length" class="faint small pad">Noch keine Fahrzeugtypen bekannt. Sie erscheinen, sobald Emergency Dispatch läuft.</p>
                 <div class="types">
                     <button v-for="t in data.types" :key="t.vehicleType" type="button" class="type" @click="editType(t)">
-                        <UnitIconBadge :icon="t.icon ?? t.suggested" :color="t.color" :size="34" />
+                        <UnitIconBadge :icon="t.icon ?? t.suggested" :color="t.color" :size="30" />
                         <span class="tt">
                             <strong>{{ t.vehicleType }}</strong>
                             <span class="faint small">{{ t.count }} {{ t.count === 1 ? 'Fahrzeug' : 'Fahrzeuge' }}{{ !t.icon && !t.color ? ' · Vorschlag' : '' }}</span>
@@ -167,7 +167,7 @@ async function forget(u: any) {
         <div v-if="edit" class="modal-bg" @click.self="edit = null">
             <form class="modal panel ed" @submit.prevent="save">
                 <div class="ed-head">
-                    <UnitIconBadge :icon="preview.icon" :color="preview.color" :size="44" />
+                    <UnitIconBadge :icon="preview.icon" :color="preview.color" :size="36" />
                     <div class="grow">
                         <h3>{{ edit.kind === 'type' ? `Fahrzeugtyp ${edit.vehicleType}` : edit.label || edit.callsign }}</h3>
                         <p class="faint small">
@@ -178,7 +178,10 @@ async function forget(u: any) {
 
                 <!-- Vorschau wie auf der Karte -->
                 <div class="pv">
-                    <span class="pv-map"><span class="pv-pin" :style="{ background: preview.color || '#475569', color: preview.color ? undefined : '#fff' }"><UnitIconBadge :icon="preview.icon" :color="preview.color || '#475569'" :size="22" /></span><b>{{ edit.kind === 'unit' ? edit.label || edit.callsign : edit.vehicleType }} · S2</b></span>
+                    <span class="pv-map">
+                        <svg class="pv-ico" width="30" height="30" viewBox="0 0 24 24" :style="{ color: preview.color || '#34d399' }"><path :d="unitIcon(preview.icon).d" /></svg>
+                        <b>{{ edit.kind === 'unit' ? edit.label || edit.callsign : edit.vehicleType }} · S2</b>
+                    </span>
                 </div>
 
                 <div class="sec">
@@ -191,7 +194,7 @@ async function forget(u: any) {
                         <div class="faint small">{{ g.g }}</div>
                         <div class="icons">
                             <button v-for="i in g.list" :key="i.id" type="button" class="ico" :class="{ on: edit.icon === i.id, inh: !edit.icon && inherited.icon === i.id }" :title="i.label" @click="edit.icon = i.id">
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path :d="i.d" /></svg>
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path :d="i.d" /></svg>
                                 <span>{{ i.label }}</span>
                             </button>
                         </div>
@@ -387,10 +390,16 @@ async function forget(u: any) {
     justify-items: center;
     gap: 4px;
 }
-.pv-pin {
-    display: grid;
-    border-radius: 8px;
-    box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.6);
+.pv-ico {
+    fill: currentColor;
+    overflow: visible;
+    filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
+}
+.pv-ico path {
+    stroke: #fff;
+    stroke-width: 2.4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
 }
 .pv-map b {
     padding: 2px 6px;

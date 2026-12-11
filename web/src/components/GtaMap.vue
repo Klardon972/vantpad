@@ -91,11 +91,10 @@ function esc(s: string) {
 function icon(it: MapItem) {
     const ring = it.ring ? `;--r:${it.ring}` : '';
     if (it.kind === 'player' && it.icon) {
-        // Fahrzeug: Symbol im Kästchen, Füllung = eingestellte Farbe (sonst Statusfarbe), Rand = Status
-        const bg = it.fill || it.color;
-        const fg = it.fill ? inkOn(it.fill) : '#fff';
-        const arrow = it.heading != null ? `<i class="hd" style="transform:rotate(${-it.heading}deg)"></i>` : '';
-        return L.divIcon({ className: '', html: `<div class="gm-v${it.selected ? ' sel' : ''}" style="--c:${it.color};--f:${bg};--t:${fg}">${arrow}${unitIconSvg(it.icon, 14, 2)}<b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
+        // Fahrzeug: das Symbol selbst in der eingestellten Farbe (sonst Statusfarbe) mit heller Kontur, Status als Punkt
+        const fill = it.fill || it.color;
+        const stroke = it.fill && inkOn(it.fill) === '#111827' ? '#111827' : '#fff';
+        return L.divIcon({ className: '', html: `<div class="gm-v${it.selected ? ' sel' : ''}" style="--c:${it.color};--f:${fill};--k:${stroke}">${unitIconSvg(it.icon, 24)}${it.fill ? '<i class="st"></i>' : ''}<b>${esc(it.label)}</b></div>`, iconSize: [0, 0] });
     }
     if (it.kind === 'player') {
         const arrow = it.heading != null ? `<i class="hd" style="transform:rotate(${-it.heading}deg)"></i>` : '';
@@ -546,44 +545,48 @@ defineExpose({
 .gm-v {
     position: absolute;
     transform: translate(-50%, -50%);
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: var(--f);
-    color: var(--t);
-    border: 2px solid var(--c);
-    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9), 0 1px 4px rgba(0, 0, 0, 0.6);
+    width: 24px;
+    height: 24px;
+    color: var(--f);
     white-space: nowrap;
     font: 600 11px/1 var(--font, system-ui);
     transition: opacity 0.15s;
+}
+/* Kontur ums Symbol, damit es auf jeder Kartenfarbe lesbar ist */
+.gm-v svg {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
+}
+.gm-v svg path {
+    stroke: var(--k);
+    stroke-width: 2.4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+.gm-v .st {
+    position: absolute;
+    right: -3px;
+    bottom: -1px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 0 1.5px #fff;
 }
 .gm-v b {
     position: absolute;
     left: 50%;
     top: 100%;
     transform: translateX(-50%);
-    margin-top: 4px;
+    margin-top: 3px;
     padding: 2px 5px;
     border-radius: 4px;
     background: rgba(10, 12, 16, 0.82);
     color: #fff;
 }
-.gm-v .hd {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 0;
-    height: 0;
-    margin: -19px 0 0 -4px;
-    border: 4px solid transparent;
-    border-bottom: 7px solid #fff;
-    transform-origin: 4px 19px;
-}
-.gm-v.sel {
-    outline: 3px solid #fff;
-    outline-offset: 2px;
+.gm-v.sel svg {
+    filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 3px #fff) drop-shadow(0 0 2px #fff);
 }
 .gm-p {
     width: 14px;

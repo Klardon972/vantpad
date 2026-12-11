@@ -819,21 +819,20 @@ async function saveEdit() {
 .unit.emd {
     cursor: pointer;
 }
-/* Fahrzeugsymbol mit FMS-Status als kleines Schild unten rechts */
+/* Fahrzeugsymbol und FMS-Status nebeneinander */
 .vico {
-    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex: none;
     align-self: flex-start;
+    padding-top: 2px;
 }
 .fms.sm {
-    position: absolute;
-    right: -6px;
-    bottom: -6px;
-    min-width: 17px;
-    height: 17px;
+    min-width: 22px;
+    height: 22px;
     border-radius: 5px;
-    font-size: 10.5px;
-    box-shadow: 0 0 0 2px var(--surface);
+    font-size: 12px;
 }
 .fms {
     min-width: 28px;

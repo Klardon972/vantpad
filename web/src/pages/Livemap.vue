@@ -486,7 +486,7 @@ function newDispatch(at: { x: number; y: number }) {
             </template>
             <template v-else-if="selected.kind === 'emd'">
                 <div class="emd-title">
-                    <UnitIconBadge :icon="selected.v.icon" :color="selected.v.color" :size="32" />
+                    <UnitIconBadge :icon="selected.v.icon" :color="selected.v.color" :size="26" />
                     <span>
                         <strong>{{ selected.v.label || selected.v.callsign }}</strong>
                         <span v-if="selected.v.label" class="faint small"> · {{ selected.v.callsign }}</span>
