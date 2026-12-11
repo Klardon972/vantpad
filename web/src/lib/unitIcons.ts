@@ -2,6 +2,21 @@
 // Gefüllte Piktogramme aus Material Design Icons (@mdi/js, Apache-2.0). Die IDs werden in der Datenbank gespeichert
 // (vp_emd_units / vp_emd_types) und müssen zu server/src/core/emdStyles.ts › ICON_IDS passen.
 import {
+    mdiAirplane,
+    mdiAirplaneTakeoff,
+    mdiAnchor,
+    mdiCarLiftedPickup,
+    mdiFlagVariant,
+    mdiParachute,
+    mdiQuadcopter,
+    mdiRadar,
+    mdiRocketLaunch,
+    mdiShieldAirplane,
+    mdiShieldCar,
+    mdiShieldSword,
+    mdiSubmarine,
+    mdiTank,
+    mdiTruckOffRoad,
     mdiAmbulance,
     mdiBicycle,
     mdiBusSide,
@@ -33,7 +48,7 @@ import {
 export interface UnitIcon {
     id: string;
     label: string;
-    group: 'Rettungsdienst' | 'Feuerwehr' | 'Polizei' | 'Allgemein';
+    group: 'Rettungsdienst' | 'Feuerwehr' | 'Polizei' | 'Militär' | 'Allgemein';
     d: string;
 }
 
@@ -60,6 +75,22 @@ export const UNIT_ICONS: UnitIcon[] = [
     { id: 'swat', label: 'Spezialeinheit', group: 'Polizei', d: mdiCrosshairs },
     { id: 'badge', label: 'Polizei', group: 'Polizei', d: mdiPoliceBadge },
 
+    { id: 'jet', label: 'Kampfjet', group: 'Militär', d: mdiAirplane },
+    { id: 'cargo', label: 'Transportflugzeug', group: 'Militär', d: mdiAirplaneTakeoff },
+    { id: 'tank', label: 'Panzer', group: 'Militär', d: mdiTank },
+    { id: 'apc', label: 'Gepanzertes Fahrzeug', group: 'Militär', d: mdiShieldCar },
+    { id: 'mtruck', label: 'Militär-Lkw', group: 'Militär', d: mdiTruckOffRoad },
+    { id: 'offroad', label: 'Geländewagen', group: 'Militär', d: mdiCarLiftedPickup },
+    { id: 'drone', label: 'Drohne', group: 'Militär', d: mdiQuadcopter },
+    { id: 'sub', label: 'U-Boot', group: 'Militär', d: mdiSubmarine },
+    { id: 'navy', label: 'Marine', group: 'Militär', d: mdiAnchor },
+    { id: 'para', label: 'Fallschirmjäger', group: 'Militär', d: mdiParachute },
+    { id: 'rocket', label: 'Raketenwerfer', group: 'Militär', d: mdiRocketLaunch },
+    { id: 'airdef', label: 'Luftabwehr', group: 'Militär', d: mdiShieldAirplane },
+    { id: 'radar', label: 'Radar / Aufklärung', group: 'Militär', d: mdiRadar },
+    { id: 'infantry', label: 'Infanterie', group: 'Militär', d: mdiShieldSword },
+    { id: 'hq', label: 'Gefechtsstand', group: 'Militär', d: mdiFlagVariant },
+
     { id: 'car', label: 'Pkw', group: 'Allgemein', d: mdiCar },
     { id: 'truck', label: 'Lkw', group: 'Allgemein', d: mdiTruck },
     { id: 'tow', label: 'Abschleppwagen', group: 'Allgemein', d: mdiTowTruck },
@@ -69,7 +100,7 @@ export const UNIT_ICONS: UnitIcon[] = [
     { id: 'star2', label: 'Stern', group: 'Allgemein', d: mdiStar },
 ];
 
-export const UNIT_ICON_GROUPS = ['Rettungsdienst', 'Feuerwehr', 'Polizei', 'Allgemein'] as const;
+export const UNIT_ICON_GROUPS = ['Rettungsdienst', 'Feuerwehr', 'Polizei', 'Militär', 'Allgemein'] as const;
 const byId = new Map(UNIT_ICONS.map((i) => [i.id, i]));
 export const unitIcon = (id: string | null | undefined) => byId.get(id ?? '') ?? byId.get('car')!;
 

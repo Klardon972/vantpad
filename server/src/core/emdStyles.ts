@@ -12,6 +12,7 @@ import type { Row } from '../db/pool.js';
 export const ICON_IDS = [
     'rtw', 'ktw', 'nef', 'heli', 'cross', 'fire', 'ladder', 'rw', 'elw', 'flame', 'boat',
     'police', 'civil', 'moto', 'bike', 'bus', 'dog', 'swat', 'badge', 'car', 'truck', 'tow', 'person', 'station', 'star', 'star2',
+    'jet', 'cargo', 'tank', 'apc', 'mtruck', 'offroad', 'drone', 'sub', 'navy', 'para', 'rocket', 'airdef', 'radar', 'infantry', 'hq',
 ] as const;
 
 export interface EmdStyle {
@@ -39,6 +40,17 @@ const k = (job: string | null, name: string) => `${job ?? ''}\u0000${name}`;
 
 /** Symbol-Vorschlag aus dem Fahrzeugtyp bzw. Funkrufnamen (übliche Kürzel im deutschen Rettungs-/Feuerwehrwesen). */
 const RULES: [string, string[]][] = [
+    // Militär (vor Polizei/Rettung, damit z. B. „Panzer“ nicht als Pkw endet)
+    ['jet', ['JET', 'KAMPFJET', 'EUROFIGHTER', 'TORNADO', 'LAZER', 'HYDRA', 'F16', 'F35', 'TAIFUN']],
+    ['cargo', ['TRANSALL', 'A400M', 'TITAN', 'CARGOPLANE', 'TRANSPORTFLUGZEUG']],
+    ['tank', ['PANZER', 'KPZ', 'LEOPARD', 'RHINO', 'TANK', 'PZH']],
+    ['apc', ['APC', 'SPZ', 'TPZ', 'BOXER', 'FUCHS', 'DINGO', 'WIESEL', 'PUMA', 'MARDER', 'INSURGENT', 'GEPANZERT']],
+    ['drone', ['DROHNE', 'DROHN', 'UAV', 'DRONE']],
+    ['sub', ['UBOOT', 'U-BOOT', 'SUBMARINE']],
+    ['navy', ['MARINE', 'FREGATTE', 'KORVETTE', 'NAVY']],
+    ['rocket', ['MARS', 'RAKETE', 'RAKETENWERFER']],
+    ['airdef', ['FLAK', 'FLUGABWEHR', 'LUFTABWEHR', 'PATRIOT', 'GEPARD']],
+    ['mtruck', ['MAN', 'BARRACKS', 'MIL-LKW', 'MILLKW', 'UNIMOG', 'ZETROS']],
     ['heli', ['RTH', 'ITH', 'HELI', 'POLHUB', 'HUBSCHRAUBER', 'AIR', 'LUFTWAFFE', 'CHRISTOPH']],
     ['nef', ['NEF', 'NAW', 'NOTARZT', 'KDOW']],
     ['rtw', ['RTW', 'ITW', 'MZF']],
@@ -72,6 +84,7 @@ export function guessIcon(type: string | null, callsign: string, job: string | n
     if (/ambulance|ems|medic|rett|drk/.test(j)) return 'rtw';
     if (/fire|feuer|fd/.test(j)) return 'fire';
     if (/police|polizei|lspd|sheriff|bcso|sast|fib/.test(j)) return 'police';
+    if (/army|military|militaer|militär|bundeswehr|navy|airforce|luftwaffe|marine|soldat/.test(j)) return 'apc';
     return 'car';
 }
 
