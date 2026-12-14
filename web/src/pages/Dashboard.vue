@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { onLive, usePolling } from '../lib/live';
+import { computed, onMounted, ref } from 'vue';
 import Icon from '../components/Icon.vue';
 import RankBadge from '../components/RankBadge.vue';
 import { get, post } from '../lib/api';
@@ -11,16 +12,13 @@ import { DEFAULT_WIDGETS, session } from '../lib/session';
 // wirklich braucht (offene Einsätze, wer ist draußen), rechts Verwaltungsdinge.
 const data = ref<any>(null);
 const editing = ref(false);
-let timer: number | undefined;
 
 async function load() {
     data.value = await get('/api/dashboard').catch(() => data.value);
 }
-onMounted(() => {
-    load();
-    timer = window.setInterval(load, 15000);
-});
-onUnmounted(() => clearInterval(timer));
+onMounted(() => load());
+onLive(['dispatch', 'notifications', 'wanted', 'orders'], () => load());
+usePolling(() => load(), 15_000, 60_000);
 
 const WIDGETS: Record<string, { label: string; show: () => boolean }> = {
     me: { label: 'Lage und Tagesmeldung', show: () => !!data.value?.faction },

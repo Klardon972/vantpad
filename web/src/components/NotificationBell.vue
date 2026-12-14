@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { onLive, usePolling } from '../lib/live';
 // Glocke in der Kopfzeile: fragt alle 30 s neue Benachrichtigungen ab.
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { get, post } from '../lib/api';
 import { ago } from '../lib/format';
@@ -12,7 +13,6 @@ const open = computed({ get: () => openPopover.value === 'bell', set: (v: boolea
 const pos = ref({});
 const unread = ref(0);
 const items = ref<any[]>([]);
-let timer: number | undefined;
 
 async function load() {
     try {
@@ -23,11 +23,9 @@ async function load() {
         /* still bleiben, wenn der Server kurz weg ist */
     }
 }
-onMounted(() => {
-    load();
-    timer = window.setInterval(load, 30_000);
-});
-onUnmounted(() => clearInterval(timer));
+onMounted(() => load());
+onLive(['notifications', 'mail'], () => load());
+usePolling(() => load(), 30_000, 120_000);
 
 async function go(n: any) {
     open.value = false;

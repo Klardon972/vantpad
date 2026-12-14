@@ -1,3 +1,4 @@
+import { publish } from './live.js';
 import type { Pool, Row } from '../db/pool.js';
 import type { Access } from './access.js';
 import { actorKey } from './access.js';
@@ -112,6 +113,7 @@ export async function logActivity(pool: Pool, docId: number, type: string, actor
 export async function notify(pool: Pool, identifier: string | null | undefined, kind: string, title: string, body: string | null, link: string | null) {
     if (!identifier || identifier.startsWith('account:')) return;
     await pool.query('INSERT INTO vp_notifications (identifier, kind, title, body, link) VALUES (?, ?, ?, ?, ?)', [identifier, kind, title.slice(0, 160), body?.slice(0, 500) ?? null, link]);
+    publish('notifications', identifier);
 }
 
 /**

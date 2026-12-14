@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onLive, usePolling } from '../lib/live';
+import { onMounted, ref } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import { get } from '../lib/api';
 import { ago, dateTime } from '../lib/format';
 
 const data = ref<{ people: any[]; vehicles: any[] } | null>(null);
 const error = ref('');
-let timer: number | undefined;
 async function load() {
     try {
         data.value = await get('/api/wanted');
@@ -14,16 +14,14 @@ async function load() {
         error.value = e.message;
     }
 }
-onMounted(() => {
-    load();
-    timer = window.setInterval(load, 30_000);
-});
-onUnmounted(() => clearInterval(timer));
+onMounted(() => load());
+onLive(['wanted'], () => load());
+usePolling(() => load(), 30_000, 120_000);
 </script>
 
 <template>
     <div class="page">
-        <PageHeader sub="Aktuell ausgeschriebene Personen und Fahrzeuge. Aktualisiert sich alle 30 Sekunden." />
+        <PageHeader sub="Aktuell ausgeschriebene Personen und Fahrzeuge. Aktualisiert sich sofort bei Änderungen." />
         <div v-if="error" class="error-box">{{ error }}</div>
         <template v-if="data">
             <h2>Personen <span class="faint">{{ data.people.length }}</span></h2>

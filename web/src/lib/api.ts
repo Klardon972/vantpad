@@ -31,6 +31,8 @@ export const auth = {
     set(token: string | null) {
         if (token) localStorage.setItem(TOKEN_KEY, token);
         else localStorage.removeItem(TOKEN_KEY);
+        // Live-Verbindung (lib/live.ts) neu aufbauen bzw. beenden
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event(token ? 'vantpad:login' : 'vantpad:logout'));
     },
 };
 

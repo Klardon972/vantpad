@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ask, askText } from '../lib/dialog';
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import GtaMap, { type LegendEntry, type MapItem } from '../components/GtaMap.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -9,6 +9,7 @@ import { DISPATCH_STATUS, MODE_LABELS, SOURCE_LABELS, UNIT_STATUS, describeFeed 
 import { ago, dateTime } from '../lib/format';
 import { session } from '../lib/session';
 import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey } from '../lib/mapStatus';
+import { onLive, usePolling } from '../lib/live';
 import EmdUnitSettings from '../components/EmdUnitSettings.vue';
 import UnitIconBadge from '../components/UnitIconBadge.vue';
 
@@ -22,7 +23,6 @@ const error = ref('');
 const notice = ref('');
 const factionSel = ref<number | null>(null);
 const qf = () => (factionSel.value ? `?faction=${factionSel.value}` : '');
-let timer: number | undefined;
 
 async function load() {
     try {
@@ -40,11 +40,10 @@ onMounted(async () => {
         await openCreate({ x: Number(route.query.x), y: Number(route.query.y) });
         router.replace({ query: {} });
     }
-    timer = window.setInterval(() => {
-        if (!document.hidden) load();
-    }, 3000);
 });
-onUnmounted(() => clearInterval(timer));
+// Sofort nachladen bei Änderungen (Live-Verbindung); regelmäßig nur noch als Rückfall
+onLive(['dispatch', 'players'], () => load());
+usePolling(() => load(), 3000, 30_000);
 watch(factionSel, (n, o) => o && load());
 
 async function act(fn: () => Promise<unknown>, msg?: string) {
@@ -356,7 +355,7 @@ async function saveEdit() {
 
 <template>
     <div class="page">
-        <PageHeader sub="Einsätze, Einheiten und Zuweisung. Aktualisiert sich alle 3 Sekunden." />
+        <PageHeader sub="Einsätze, Einheiten und Zuweisung. Aktualisiert sich sofort bei Änderungen." />
         <div v-if="error" class="error-box" @click="error = ''">{{ error }}</div>
         <div v-if="notice" class="notice" @click="notice = ''">{{ notice }}</div>
 

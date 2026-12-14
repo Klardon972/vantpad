@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { onLive, usePolling } from '../lib/live';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -37,13 +38,13 @@ watch(q, () => {
     qt = window.setTimeout(load, 250);
 });
 watch([mine, showAll], load);
-let timer: number | undefined;
 onMounted(() => {
     load();
-    timer = window.setInterval(() => !detail.value && !form.value && load(), 30_000);
+
     if (route.query.order) openDetail(Number(route.query.order));
 });
-onUnmounted(() => clearInterval(timer));
+onLive(['orders'], () => !detail.value && !form.value && load());
+usePolling(() => !detail.value && !form.value && load(), 30_000, 120_000);
 
 const columns = computed(() =>
     ORDER_STATUS.map((s) => {

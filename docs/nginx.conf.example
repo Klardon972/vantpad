@@ -1,0 +1,41 @@
+# Nginx-Beispiel für VantPad (z. B. /etc/nginx/sites-available/vantpad).
+# Danach: sudo certbot --nginx -d vp.vantrp.de  (ergänzt die Zertifikatszeilen selbst)
+#
+# Live-Aktualisierungen (/api/live, Server-Sent Events) brauchen hier nichts Besonderes:
+# VantPad sendet "X-Accel-Buffering: no" und alle 20 s einen Ping, damit reichen die
+# 300 s Timeouts. Das Login-Token steht nie in der URL (nur ein 30-s-Einmal-Ticket).
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name vp.vantrp.de;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name vp.vantrp.de;
+
+    # ssl_certificate / ssl_certificate_key trägt certbot ein
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    client_max_body_size 50M;
+
+    location / {
+        proxy_pass http://127.0.0.1:8420;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}

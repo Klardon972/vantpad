@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { watchUploads } from './lib/uploads';
+import { startLive } from './lib/live';
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 import App from './App.vue';
 import { NUI, auth, get } from './lib/api';
@@ -97,3 +98,4 @@ applyPrefs(session.prefs);
 void auth;
 createApp(App).use(router).mount('#app');
 watchUploads();
+startLive();

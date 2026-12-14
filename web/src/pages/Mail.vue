@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { onLive, usePolling } from '../lib/live';
 import { ask } from '../lib/dialog';
 // Nachrichten: persönliches Postfach und Fraktionspostfächer, Unterhaltungen mit mehreren Teilnehmern, Dokument-Anhänge.
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccessEditor from '../components/AccessEditor.vue';
 import EntityPicker, { type Picked } from '../components/EntityPicker.vue';
@@ -64,23 +65,22 @@ watch([boxId, folder, page], () => {
 });
 watch(boxId, () => (page.value = 0));
 
-let timer: number | undefined;
 onMounted(async () => {
     await act(async () => {
         await loadBoxes();
         await loadThreads();
         if (route.query.thread) await openThread(Number(route.query.thread));
     });
-    timer = window.setInterval(async () => {
-        if (document.hidden) return;
-        await act(async () => {
-            await loadBoxes();
-            await loadThreads();
-            if (current.value) await openThread(current.value.id, true);
-        });
-    }, 15000);
 });
-onUnmounted(() => clearInterval(timer));
+async function refresh() {
+    await act(async () => {
+        await loadBoxes();
+        await loadThreads();
+        if (current.value) await openThread(current.value.id, true);
+    });
+}
+onLive(['mail'], refresh);
+usePolling(refresh, 15_000, 60_000);
 
 // ---------------------------------------------------------------- Unterhaltung
 const current = ref<any>(null);

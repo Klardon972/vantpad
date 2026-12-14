@@ -1,0 +1,24 @@
+# VantPad hinter einem vorhandenen Nginx (Zertifikat per certbot) – nutzt das fertige öffentliche Image.
+#
+#   Ordner anlegen:     mkdir -p data/vantpad && sudo chown 1000:1000 data/vantpad
+#   Starten:            docker compose -f docker-compose.nginx.yml up -d
+#   Aktualisieren:      docker compose -f docker-compose.nginx.yml pull && docker compose -f docker-compose.nginx.yml up -d
+#   Einrichtungsschlüssel: docker compose -f docker-compose.nginx.yml logs vantpad
+#
+# Nginx-Beispiel: docs/nginx.conf.example. Live-Aktualisierungen (Server-Sent Events) laufen
+# damit ohne Zusatzeinstellungen – VantPad schaltet die Pufferung selbst ab und sendet Pings.
+
+services:
+  vantpad:
+    image: ${VANTPAD_IMAGE:-ghcr.io/klardon972/vantpad:latest}
+    container_name: vantpad
+    restart: unless-stopped
+    network_mode: host
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      VANTPAD_URL: https://${VANTPAD_DOMAIN:-vp.vantrp.de}
+      VANTPAD_HOST: 127.0.0.1 # nur über Nginx erreichbar
+      PORT: 8420
+      TZ: Europe/Berlin
+    volumes:
+      - ./data/vantpad:/data

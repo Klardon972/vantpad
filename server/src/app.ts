@@ -27,6 +27,7 @@ import { registryRoutes } from './routes/registry.js';
 import { setupRoutes } from './routes/setup.js';
 import { timeclockRoutes } from './routes/timeclock.js';
 import { uploadRoutes } from './routes/uploads.js';
+import { liveRoutes } from './routes/live.js';
 
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDist?: string } = {}) {
     const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 2 * 1024 * 1024, trustProxy: true });
@@ -50,6 +51,8 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean; webDis
 
     app.get('/api/health', async () => ({ ok: true, setupComplete: ctx.config.setupComplete, mode: ctx.mode }));
 
+    // Live-Hinweise zuerst: ihr onResponse-Hook gilt dann für alle folgenden Routen
+    liveRoutes(app, ctx);
     setupRoutes(app, ctx);
     authRoutes(app, ctx);
     factionRoutes(app, ctx);

@@ -9,6 +9,7 @@ import { ago } from '../lib/format';
 import { MAP_STATUS, MAP_STATUS_ORDER, dispatchColor, fmsStatusKey, unitStatusKey, type MapStatusKey } from '../lib/mapStatus';
 import PhoneLink from '../components/PhoneLink.vue';
 import UnitIconBadge from '../components/UnitIconBadge.vue';
+import { onLive, usePolling } from '../lib/live';
 
 // Arten von Orten, die man auf der Karte eintragen kann
 const CATEGORIES: Record<string, { label: string; color: string; sym: string }> = {
@@ -24,7 +25,6 @@ const sel = ref<string | null>(null);
 const data = ref<any>(null);
 const error = ref('');
 const notice = ref('');
-let timer: number | undefined;
 
 async function load() {
     try {
@@ -34,11 +34,9 @@ async function load() {
         error.value = e.message;
     }
 }
-onMounted(() => {
-    load();
-    timer = window.setInterval(() => !document.hidden && load(), 3000);
-});
-onUnmounted(() => clearInterval(timer));
+onMounted(() => load());
+onLive(['players', 'dispatch', 'markers'], () => load());
+usePolling(() => load(), 3000, 30_000);
 
 const layers = reactive({ players: true, dispatches: true, markers: true, zones: true, units: true, cluster: true, hidden: new Set<number>(), hiddenStatus: new Set<MapStatusKey>() });
 const search = ref('');
