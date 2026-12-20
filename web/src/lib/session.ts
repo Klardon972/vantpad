@@ -10,11 +10,13 @@ export interface Prefs {
     widgets: string[];
     navOrder: string[];
     pinned: { label: string; to: string }[];
+    /** Seitenleiste eingeklappt (nur Symbole) */
+    navCollapsed: boolean;
 }
 
 export const DEFAULT_WIDGETS = ['me', 'faction', 'proposals', 'staff', 'automation'];
 
-const defaults: Prefs = { theme: 'dark', accent: '#8b5cf6', density: 'comfortable', paperTone: 'light', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [] };
+const defaults: Prefs = { theme: 'dark', accent: '#8b5cf6', density: 'comfortable', paperTone: 'light', widgets: DEFAULT_WIDGETS, navOrder: [], pinned: [], navCollapsed: false };
 
 export interface Me {
     account: {

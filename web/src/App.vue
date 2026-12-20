@@ -23,6 +23,9 @@ const navOpen = ref(false);
 watch(() => route.fullPath, () => (navOpen.value = false));
 const inTablet = window.parent !== window;
 const rotateTablet = () => window.parent.postMessage({ type: 'vantpad:rotate' }, '*');
+// Breite Darstellung: Seitenleiste auf Symbole einklappen (gespeichert im Konto)
+const collapsed = computed(() => !!session.prefs.navCollapsed);
+const toggleCollapsed = () => (session.prefs.navCollapsed = !session.prefs.navCollapsed);
 const now = ref(new Date());
 let clock: number | undefined;
 
@@ -62,6 +65,11 @@ function onKey(e: KeyboardEvent) {
         e.preventDefault();
         palette.value = !palette.value;
     }
+    // Strg+B klappt die Seitenleiste ein/aus
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleCollapsed();
+    }
     // Im Ingame-Tablet schließt Esc das Tablet (sofern keine Palette offen ist)
     // F6 dreht das Tablet (auch wenn der Fokus in der Oberfläche liegt)
     if (e.key === 'F6' && inTablet) {
@@ -100,13 +108,13 @@ function isActive(to: string) {
 <template>
     <AppDialog />
     <router-view v-if="bare" />
-    <div v-else-if="me" class="shell" :class="{ 'nav-open': navOpen }">
+    <div v-else-if="me" class="shell" :class="{ 'nav-open': navOpen, collapsed }">
         <div class="rail-scrim" @click="navOpen = false" />
         <aside class="rail">
             <router-link to="/" class="brandlink"><Brand sub="VantPad" /></router-link>
 
             <!-- Dienstausweis -->
-            <router-link :to="idcardTo" class="idcard" :title="me.characters.length > 1 ? 'Charakter wechseln' : 'Einstellungen'" :style="{ '--fc': me.faction?.color ?? 'var(--accent)' }">
+            <router-link :to="idcardTo" class="idcard" :title="collapsed ? `${displayName} · ${presence.text}` : me.characters.length > 1 ? 'Charakter wechseln' : 'Einstellungen'" :style="{ '--fc': me.faction?.color ?? 'var(--accent)' }">
                 <div class="stripe" />
                 <div class="id-top">
                     <div class="avatar">{{ initials }}</div>
@@ -126,20 +134,20 @@ function isActive(to: string) {
             </router-link>
 
             <nav>
-                <router-link v-for="n in navWork" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">
+                <router-link v-for="n in navWork" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }" :title="collapsed ? n.label : undefined">
                     <Icon :name="n.icon" />
                     <span>{{ n.label }}</span>
                 </router-link>
                 <template v-if="navAdmin.length">
                     <div class="nav-sep">Verwaltung</div>
-                    <router-link v-for="n in navAdmin" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">
+                    <router-link v-for="n in navAdmin" :key="n.id" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }" :title="collapsed ? n.label : undefined">
                         <Icon :name="n.icon" />
                         <span>{{ n.label }}</span>
                     </router-link>
                 </template>
                 <template v-if="session.prefs.pinned.length">
                     <div class="nav-sep">Angeheftet</div>
-                    <router-link v-for="p in session.prefs.pinned" :key="p.to" :to="p.to" class="nav-item small">
+                    <router-link v-for="p in session.prefs.pinned" :key="p.to" :to="p.to" class="nav-item small" :title="collapsed ? p.label : undefined">
                         <Icon name="pin" :size="15" />
                         <span>{{ p.label }}</span>
                     </router-link>
@@ -147,8 +155,13 @@ function isActive(to: string) {
             </nav>
 
             <div class="rail-foot">
-                <router-link to="/settings" class="btn ghost sm" :class="{ on: isActive('/settings') }"><Icon name="settings" :size="15" /> Einstellungen</router-link>
-                <button class="btn ghost sm iconbtn" title="Abmelden" @click="logout"><Icon name="logout" :size="15" /></button>
+                <router-link to="/settings" class="btn ghost sm foot-settings" :class="{ on: isActive('/settings') }" title="Einstellungen"><Icon name="settings" :size="15" /> <span>Einstellungen</span></router-link>
+                <div class="foot-btns">
+                    <button class="btn ghost sm iconbtn collapse-btn" :title="collapsed ? 'Seitenleiste ausklappen (Strg+B)' : 'Seitenleiste einklappen (Strg+B)'" :aria-label="collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'" @click="toggleCollapsed">
+                        <Icon :name="collapsed ? 'chevron' : 'back'" :size="15" />
+                    </button>
+                    <button class="btn ghost sm iconbtn" title="Abmelden" @click="logout"><Icon name="logout" :size="15" /></button>
+                </div>
             </div>
         </aside>
 
@@ -352,6 +365,85 @@ nav {
 .iconbtn {
     width: 30px;
     padding: 0;
+}
+.foot-btns {
+    display: flex;
+    gap: 2px;
+}
+
+/* ------------------------------------------------------------ Eingeklappt (nur Symbole) */
+@media (min-width: 861px) {
+    .shell.collapsed {
+        grid-template-columns: 64px 1fr;
+    }
+    .collapsed .rail {
+        padding-left: 10px;
+        padding-right: 10px;
+        overflow: hidden;
+    }
+    .collapsed .brandlink {
+        display: none;
+    }
+    .collapsed nav {
+        scrollbar-width: none;
+    }
+    .collapsed nav::-webkit-scrollbar {
+        display: none;
+    }
+    .collapsed .idcard {
+        padding: 3px;
+        justify-items: center;
+        border-color: transparent;
+        background: none;
+    }
+    .collapsed .idcard:hover {
+        background: var(--surface-2);
+    }
+    .collapsed .id-who,
+    .collapsed .id-bottom,
+    .collapsed .stripe {
+        display: none;
+    }
+    .collapsed .avatar {
+        width: 36px;
+        height: 36px;
+        box-shadow: inset 0 -2px 0 var(--fc);
+    }
+    .collapsed .nav-item {
+        justify-content: center;
+        padding: 0;
+    }
+    .collapsed .nav-item span {
+        display: none;
+    }
+    .collapsed .nav-sep {
+        font-size: 0;
+        padding: 0;
+        margin: 8px 6px;
+        border-top: 1px solid var(--line);
+    }
+    .collapsed .rail-foot {
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+    }
+    .collapsed .foot-btns {
+        flex-direction: column;
+        gap: 2px;
+    }
+    .collapsed .foot-settings {
+        width: 30px;
+        padding: 0;
+        justify-content: center;
+    }
+    .collapsed .foot-settings span {
+        display: none;
+    }
+}
+@media (max-width: 860px) {
+    .collapse-btn {
+        display: none;
+    }
 }
 
 .stage {

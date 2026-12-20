@@ -1,1 +1,0 @@
-import{rt as e}from"./index-4EaLJ3MW.js";var t=Symbol(`citizen`);function n(){let n=e(t);if(!n)throw Error(`useCitizen außerhalb der Bürgerakte`);return n}var r={targets:`Betrifft`,mentioned:`Erwähnt`,caused:`Verursacht`};export{r as n,n as r,t};

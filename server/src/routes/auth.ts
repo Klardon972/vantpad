@@ -218,6 +218,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext) {
                 widgets: z.array(z.string().max(32)).max(20).optional(),
                 navOrder: z.array(z.string().max(32)).max(30).optional(),
                 pinned: z.array(z.object({ label: z.string().max(40), to: z.string().max(200) })).max(12).optional(),
+                navCollapsed: z.boolean().optional(),
             })
             .strict()
             .parse(req.body);
