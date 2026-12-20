@@ -23,8 +23,7 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options nosniff always;
     # KEIN "X-Frame-Options SAMEORIGIN": das Tablet im Spiel bettet VantPad ein (Herkunft cfx-nui-vantpad),
-    # mit SAMEORIGIN bleibt es grau. Stattdessen nur das eigene Tablet zum Einbetten erlauben:
-    add_header Content-Security-Policy "frame-ancestors 'self' https://cfx-nui-vantpad nui://vantpad" always;
+    # mit SAMEORIGIN bleibt es grau. Die Zeile deshalb weglassen.
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 
     client_max_body_size 50M;
