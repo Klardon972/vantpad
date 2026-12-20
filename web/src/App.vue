@@ -172,7 +172,8 @@ function isActive(to: string) {
                 <div class="tb-title">{{ pageTitle }}</div>
                 <button class="search-trigger" @click="palette = true">
                     <Icon name="search" :size="16" />
-                    <span>Person, Kennzeichen oder Bereich suchen</span>
+                    <span class="st-long">Person, Kennzeichen oder Bereich suchen</span>
+                    <span class="st-short">Suchen</span>
                     <kbd>Strg K</kbd>
                 </button>
                 <button v-if="inTablet" class="btn ghost sm iconbtn tb-rotate" title="Tablet drehen: hochkant / quer (F6)" aria-label="Tablet drehen" @click="rotateTablet">
@@ -488,9 +489,53 @@ nav {
     border-color: var(--accent-line);
     color: var(--text-2);
 }
+.search-trigger {
+    min-width: 0;
+    container-type: inline-size;
+}
 .search-trigger span {
     flex: 1;
+    min-width: 0;
     text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.st-short {
+    display: none;
+}
+/* Wenig Platz (z. B. Tablet hochkant): kurzer Text statt zerbrochener Buchstabenspalte */
+@container (max-width: 300px) {
+    .st-long,
+    kbd {
+        display: none;
+    }
+    .st-short {
+        display: block;
+    }
+}
+/* Mittlere Breite: Kopfzeile verdichten, damit die Suche Platz behält */
+@media (min-width: 861px) and (max-width: 1240px) {
+    .topbar {
+        gap: var(--s3);
+        padding: 0 var(--s4);
+    }
+    .tb-title {
+        min-width: 0;
+        max-width: 180px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .search-trigger {
+        min-width: 120px;
+    }
+    .tb-clock .date {
+        display: none;
+    }
+    .tb-clock {
+        margin-left: 4px;
+    }
 }
 kbd {
     font: 600 10.5px var(--font);
@@ -578,11 +623,14 @@ kbd {
     .search-trigger {
         flex: none;
         width: 36px;
+        min-width: 0;
         padding: 0;
         justify-content: center;
+        container-type: normal;
     }
     .search-trigger span,
     .search-trigger kbd,
+    .search-trigger .st-short,
     .tb-clock .date {
         display: none;
     }
